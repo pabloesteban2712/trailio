@@ -69,6 +69,7 @@ GPX sigue funcionando sin IA.
 
 ```powershell
 cd frontend
+npm test
 npm run build
 ```
 

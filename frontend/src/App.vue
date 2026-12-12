@@ -1,7 +1,7 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { parseGpx, routeMetrics } from './lib/gpx'
-import { buildLocalStrategy } from './lib/strategy'
+import { buildLocalStrategy, validatePrevious } from './lib/strategy'
 import { requestStrategy, requestAnswer, requestWeather } from './lib/api'
 
 const previous = reactive({ distance: '18', hours: '2', minutes: '24' })
@@ -23,15 +23,45 @@ const aiLoading = ref(false)
 const weather = ref(null)
 const weatherError = ref('')
 const weatherLoading = ref(false)
+let routeRevision = 0
+let agentRevision = 0
+let weatherRevision = 0
+let fileLoadRevision = 0
+
+function invalidateResults() {
+  routeRevision += 1
+  agentRevision += 1
+  weatherRevision += 1
+  strategy.value = null
+  aiAnswer.value = null
+  aiError.value = ''
+  aiLoading.value = false
+  weather.value = null
+  weatherError.value = ''
+  weatherLoading.value = false
+  error.value = ''
+  status.value = 'ready'
+}
+
+watch([() => previous.distance, () => previous.hours, () => previous.minutes, mode],
+  invalidateResults, { flush: 'sync' })
+
+const profileHasGaps = computed(() => route.value?.points.some(
+  (point, index) => index > 0 && point.segment !== route.value.points[index - 1].segment) ?? false)
 
 const profilePath = computed(() => {
-  if (!route.value) return ''
-  const points = route.value.points.filter((_, index) => index % Math.max(1, Math.floor(route.value.points.length / 80)) === 0)
-  if (points.length < 2 || points.every((point) => point.ele === null)) return ''
-  const elevations = points.map((point) => point.ele ?? 0)
+  if (!route.value || route.value.missingElevation) return ''
+  const allPoints = route.value.points
+  const step = Math.max(1, Math.floor(allPoints.length / 80))
+  const points = allPoints.filter((point, index) => index % step === 0 ||
+    index === allPoints.length - 1 ||
+    (index > 0 && point.segment !== allPoints[index - 1].segment) ||
+    (index < allPoints.length - 1 && point.segment !== allPoints[index + 1].segment))
+  if (points.length < 2) return ''
+  const elevations = points.map((point) => point.ele)
   const low = Math.min(...elevations) - 30
   const range = Math.max(80, Math.max(...elevations) - low)
-  return points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${(point.distance / route.value.distance * 600).toFixed(1)} ${(132 - ((point.ele ?? low) - low) / range * 108).toFixed(1)}`).join(' ')
+  return points.map((point, index) => `${index === 0 || point.segment !== points[index - 1].segment ? 'M' : 'L'} ${(point.distance / route.value.distance * 600).toFixed(1)} ${(132 - (point.ele - low) / range * 108).toFixed(1)}`).join(' ')
 })
 
 function showError(message) {
@@ -41,20 +71,20 @@ function showError(message) {
 
 async function loadFile(file) {
   if (!file) return
+  const requestId = ++fileLoadRevision
   if (!file.name.toLowerCase().endsWith('.gpx')) return showError('Selecciona un archivo con extensión .gpx.')
   if (file.size > 4 * 1024 * 1024) return showError('El GPX debe ocupar menos de 4 MiB.')
   try {
     const points = parseGpx(await file.text())
-    route.value = routeMetrics(points)
+    const parsedRoute = routeMetrics(points)
+    if (requestId !== fileLoadRevision) return
+    invalidateResults()
+    route.value = parsedRoute
     selectedFile.value = file
     fileName.value = file.name
-    strategy.value = null
-    aiAnswer.value = null
-    weather.value = null
-    weatherError.value = ''
-    status.value = 'ready'
-    error.value = ''
-  } catch (issue) { showError(issue.message) }
+  } catch (issue) {
+    if (requestId === fileLoadRevision) showError(issue.message)
+  }
 }
 
 function onDrop(event) {
@@ -64,56 +94,80 @@ function onDrop(event) {
 
 async function generate() {
   if (!route.value) return showError('Sube un GPX para empezar.')
+  invalidateResults()
+  const requestId = routeRevision
+  const analysisMode = mode.value
+  const file = selectedFile.value
+  const reference = { ...previous }
   error.value = ''
   status.value = 'loading'
   try {
-    if (mode.value === 'api') {
-      if (!selectedFile.value) throw new Error('Sube un GPX para usar FastAPI.')
-      strategy.value = await requestStrategy(selectedFile.value, previous)
-    } else {
-      strategy.value = buildLocalStrategy(route.value, previous)
-    }
-    resultMode.value = mode.value
+    validatePrevious(reference)
+    const result = analysisMode === 'api'
+      ? await requestStrategy(file, reference)
+      : buildLocalStrategy(route.value, reference)
+    if (requestId !== routeRevision) return
+    strategy.value = result
+    resultMode.value = analysisMode
     aiAnswer.value = null
     weather.value = null
     weatherError.value = ''
     status.value = 'done'
     activeTab.value = 'plan'
     document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  } catch (issue) { showError(issue.message) }
+  } catch (issue) {
+    if (requestId === routeRevision) showError(issue.message)
+  }
 }
 
 async function askAgent() {
   if (!selectedFile.value || !question.value.trim() || aiLoading.value) return
+  const requestId = ++agentRevision
+  const file = selectedFile.value
+  const reference = { ...previous }
   aiLoading.value = true
   aiError.value = ''
   aiAnswer.value = null
   try {
-    aiAnswer.value = await requestAnswer(selectedFile.value, previous, question.value.trim())
-  } catch (issue) { aiError.value = issue.message }
-  finally { aiLoading.value = false }
+    const answer = await requestAnswer(file, reference, question.value.trim())
+    if (requestId === agentRevision) aiAnswer.value = answer
+  } catch (issue) {
+    if (requestId === agentRevision) aiError.value = issue.message
+  } finally {
+    if (requestId === agentRevision) aiLoading.value = false
+  }
 }
 
 async function loadWeather() {
   if (!selectedFile.value || weatherLoading.value) return
+  const requestId = ++weatherRevision
+  const file = selectedFile.value
   weatherLoading.value = true
   weatherError.value = ''
   weather.value = null
   try {
-    weather.value = await requestWeather(selectedFile.value)
-  } catch (issue) { weatherError.value = issue.message }
-  finally { weatherLoading.value = false }
+    const current = await requestWeather(file)
+    if (requestId === weatherRevision) weather.value = current
+  } catch (issue) {
+    if (requestId === weatherRevision) weatherError.value = issue.message
+  } finally {
+    if (requestId === weatherRevision) weatherLoading.value = false
+  }
 }
 
 onMounted(async () => {
+  const requestId = fileLoadRevision
   try {
     const response = await fetch('/demo-route.gpx')
     if (!response.ok) return
     const xml = await response.text()
+    if (requestId !== fileLoadRevision || selectedFile.value) return
     route.value = routeMetrics(parseGpx(xml))
     selectedFile.value = new File([xml], 'demo-route.gpx', { type: 'application/gpx+xml' })
-    strategy.value = buildLocalStrategy(route.value, previous)
-    status.value = 'done'
+    if (mode.value === 'demo') {
+      strategy.value = buildLocalStrategy(route.value, previous)
+      status.value = 'done'
+    }
   } catch { /* The user can upload their own route. */ }
 })
 </script>
@@ -180,7 +234,7 @@ onMounted(async () => {
       <section v-if="strategy" id="results" class="results page-width">
         <div class="results-top"><div><div class="section-kicker">TU HOJA DE RUTA</div><h2>La montaña, a tu ritmo.</h2><p>Una lectura práctica de lo que viene.</p></div><div class="result-badge"><span class="live-dot"></span>{{ resultMode === 'demo' ? 'SIMULACIÓN LOCAL' : 'ANÁLISIS MCP' }}</div></div>
         <div class="metric-grid"><div class="metric"><span>DISTANCIA</span><strong>{{ Number(strategy.distanceKm).toFixed(1) }} <small>km</small></strong></div><div class="metric"><span>DESNIVEL POSITIVO</span><strong>+{{ Math.round(strategy.ascentM) }} <small>m</small></strong></div><div class="metric"><span>TIEMPO ESTIMADO</span><strong class="metric-time">{{ strategy.estimatedTime }}</strong></div></div>
-        <div class="results-grid"><article class="profile-card"><div class="card-title"><div><span>PERFIL DE LA RUTA</span><h3>Cada metro cuenta</h3></div><span class="card-icon">⌁</span></div><div class="profile-plot"><svg v-if="profilePath" viewBox="0 0 600 145" preserveAspectRatio="none" role="img" aria-label="Perfil de elevación de la ruta"><defs><linearGradient id="profileFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b5e5bb" stop-opacity=".8"/><stop offset="1" stop-color="#b5e5bb" stop-opacity="0"/></linearGradient></defs><path :d="`${profilePath} L 600 145 L 0 145 Z`" fill="url(#profileFill)"/><path :d="profilePath" fill="none" stroke="#d6ef8d" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div v-else class="no-profile">GPX sin datos de elevación</div></div><div class="plot-axis"><span>KM 0</span><span>{{ Number(strategy.distanceKm).toFixed(1) }} KM</span></div><div class="profile-tip"><span>↗</span><p>Usa el perfil para anticipar las subidas y repartir el esfuerzo antes de llegar a ellas.</p></div></article>
+        <div class="results-grid"><article class="profile-card"><div class="card-title"><div><span>PERFIL DE LA RUTA</span><h3>Cada metro cuenta</h3></div><span class="card-icon">⌁</span></div><div class="profile-plot"><svg v-if="profilePath" viewBox="0 0 600 145" preserveAspectRatio="none" role="img" aria-label="Perfil de elevación de la ruta"><defs><linearGradient id="profileFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b5e5bb" stop-opacity=".8"/><stop offset="1" stop-color="#b5e5bb" stop-opacity="0"/></linearGradient></defs><path v-if="!profileHasGaps" :d="`${profilePath} L 600 145 L 0 145 Z`" fill="url(#profileFill)"/><path :d="profilePath" fill="none" stroke="#d6ef8d" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div v-else class="no-profile">{{ route?.missingElevation ? 'GPX con altitudes incompletas' : 'GPX sin datos de elevación' }}</div></div><div class="plot-axis"><span>KM 0</span><span>{{ Number(strategy.distanceKm).toFixed(1) }} KM</span></div><div class="profile-tip"><span>↗</span><p>Usa el perfil para anticipar las subidas y repartir el esfuerzo antes de llegar a ellas.</p></div></article>
           <article class="focus-card"><span class="focus-eyebrow">EL CONSEJO CLAVE</span><div class="focus-symbol">✳</div><h3>La salida define<br />el final.</h3><p>Guarda energía al principio. Una carrera bien medida empieza con paciencia, especialmente si el desnivel llega más adelante.</p><div class="focus-footer">ESTRATEGIA &gt; IMPULSO <span>↗</span></div></article></div>
         <div class="segments-heading"><div><span class="section-kicker">TRAMO A TRAMO</span><h3>Tu carrera, por partes</h3></div><span>{{ strategy.segments?.length ?? 0 }} TRAMOS ANALIZADOS</span></div>
         <div class="segments"><article v-for="segment in strategy.segments" :key="segment.number" class="segment"><div class="segment-index">{{ String(segment.number).padStart(2, '0') }}</div><div class="segment-main"><div class="segment-km">KM {{ Number(segment.fromKm).toFixed(2) }} — {{ Number(segment.toKm).toFixed(2) }}</div><h4>{{ segment.title }}</h4><p>{{ segment.advice }}</p></div><div class="segment-stats"><div><span>RITMO ORIENTATIVO</span><strong>{{ segment.pace }} <small>min/km</small></strong></div><div class="grade" :class="segment.type">{{ segment.elevationChange >= 0 ? '+' : '' }}{{ Math.round(segment.elevationChange) }} m <span>↗</span></div></div></article></div>

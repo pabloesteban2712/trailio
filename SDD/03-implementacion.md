@@ -5,8 +5,8 @@
 | Módulo | Responsabilidad |
 | --- | --- |
 | frontend/src/App.vue | Formulario, modo demo, resultados y preguntas. |
-| frontend/src/lib/gpx.js | Vista previa local del recorrido. |
-| frontend/src/lib/strategy.js | Simulación local de demostración. |
+| frontend/src/lib/gpx.js | Valida el GPX para la vista previa local y respeta los cortes entre segmentos. |
+| frontend/src/lib/strategy.js | Simulación local de demostración y validación de la referencia. |
 | frontend/src/lib/api.js | Petición HTTP y mensajes de error 400/422. |
 | backend/main.py | Validar el formulario y exponer los endpoints HTTP. |
 | backend/mcp_server.py | Publicar herramientas MCP de estrategia y consulta. |
@@ -17,6 +17,7 @@
 | backend/strategy.py | Estimar tiempos y explicar los tramos con reglas explícitas. |
 | backend/models.py | Contratos de datos y respuesta HTTP. |
 | backend/tests/test_backend.py | Verificación de métricas, errores y flujo HTTP. |
+| frontend/tests/route.test.js | Verificación del cálculo local con segmentos discontinuos, altitudes ausentes y redondeo. |
 
 ## Estado
 
@@ -35,7 +36,11 @@ URLs relativas y el modelo accede a Vercel AI Gateway solo desde FastAPI.
 
 Desde la raíz, usar backend/.venv y las instrucciones de backend/README.md.
 Ejecutar python -m unittest discover -s backend/tests -v con ese intérprete.
-En frontend, ejecutar npm run build.
+En frontend, ejecutar npm test y npm run build.
+
+La interfaz descarta respuestas asíncronas anteriores cuando cambia el GPX, la
+referencia o el modo. El perfil no dibuja datos ausentes ni conecta tramos
+discontinuos.
 
 La suite cubre Haversine, desnivel, cortes entre segmentos, namespaces,
 altitudes ausentes, archivos y referencias inválidos, contrato HTTP y GPX de
