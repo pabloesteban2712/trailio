@@ -2,12 +2,11 @@
 
 ## Qué hace
 
-Carga un GPX y la distancia y tiempo de una carrera anterior. El modo local
-permite explorar la interfaz sin servidor. El modo conectado llama a FastAPI,
-que usa herramientas MCP en memoria y `prepare_route` para calcular una
-estrategia heurística. Puedes hacer una pregunta sobre la ruta: un modelo de
+Carga un GPX y la distancia y tiempo de una carrera anterior. FastAPI usa
+herramientas MCP en memoria y `prepare_route` para calcular una estrategia
+heurística. La ruta sintética de ejemplo se analiza con MCP al abrir la app. Puedes hacer una pregunta sobre la ruta: un modelo de
 Vercel AI Gateway elige herramientas MCP y devuelve una respuesta con `toolsUsed`.
-En modo conectado, un botón consulta mediante MCP las condiciones actuales
+Un botón consulta mediante MCP las condiciones actuales
 estimadas por Open-Meteo en el primer punto del GPX. El agente puede usar la
 misma herramienta cuando le preguntan por el tiempo.
 

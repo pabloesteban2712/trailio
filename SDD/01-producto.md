@@ -8,8 +8,7 @@ Un corredor carga el GPX de su próxima carrera y aporta distancia y tiempo de u
 
 - Una pantalla Vue con formulario GPX y referencia de carrera anterior.
 - Vista de distancia, desnivel, tiempo estimado y consejos por tramos.
-- Modo demo local, identificable como simulación sin IA ni MCP.
-- Modo conectado: FastAPI consulta un servidor MCP para calcular la estrategia heurística.
+- FastAPI consulta un servidor MCP para calcular la estrategia heurística. La interfaz incluye un GPX sintético de ejemplo.
 - Asistente de preguntas con IA: el modelo elige herramientas MCP para consultar la ruta y muestra qué herramientas usó. Requiere una clave de API externa.
 - Consulta opcional de condiciones meteorológicas actuales estimadas en la salida del GPX. FastAPI llama a una herramienta MCP que consulta Open-Meteo; el agente puede usar la misma herramienta cuando la pregunta trate del tiempo.
 - Los consejos muestran cautela: una estimación no sustituye el conocimiento del corredor ni considera clima o estado físico.
@@ -22,12 +21,12 @@ Cuentas de usuario, mapas interactivos, seguimiento GPS en directo, integracione
 
 1. El usuario puede cargar un GPX válido y ve distancia y desnivel; un archivo inválido muestra un error claro.
 2. Distancia y tiempo anteriores deben ser positivos.
-3. El modo demo funciona sin backend y se etiqueta como simulación local.
-4. El modo conectado envía el GPX a FastAPI y presenta la respuesta del contrato.
+3. La ruta sintética de ejemplo se analiza automáticamente por FastAPI/MCP sin subir un archivo propio.
+4. La estrategia siempre envía el GPX a FastAPI y presenta la respuesta del contrato.
 5. Si FastAPI falla, la interfaz muestra el error sin inventar resultados.
 6. La interfaz es usable en móvil y escritorio.
-7. El modo conectado llama al servidor MCP y devuelve sus datos estructurados.
+7. La estrategia llama al servidor MCP y devuelve sus datos estructurados.
 8. Sin clave de IA, la estrategia sigue disponible y las preguntas muestran un error claro.
 9. Con un modelo configurado, la respuesta a una pregunta incluye las herramientas MCP consultadas.
-10. En modo conectado, el usuario puede consultar temperatura, viento y precipitación actuales estimados en la salida del GPX; la interfaz muestra hora, fuente y que el dato no representa toda la ruta.
+10. El usuario puede consultar temperatura, viento y precipitación actuales estimados en la salida del GPX; la interfaz muestra hora, fuente y que el dato no representa toda la ruta.
 11. Si Open-Meteo falla, la estrategia sigue disponible y la consulta de clima muestra un error claro.

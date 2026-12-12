@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { parseGpx, routeMetrics } from './lib/gpx'
-import { buildLocalStrategy, validatePrevious } from './lib/strategy'
+import { validatePrevious } from './lib/reference'
 import { requestStrategy, requestAnswer, requestWeather } from './lib/api'
 
 const previous = reactive({ distance: '18', hours: '2', minutes: '24' })
@@ -9,12 +9,9 @@ const route = ref(null)
 const strategy = ref(null)
 const selectedFile = ref(null)
 const fileName = ref('Sierra de Guadarrama · ruta de ejemplo')
-const mode = ref('demo')
-const resultMode = ref('demo')
 const status = ref('ready')
 const error = ref('')
 const dragging = ref(false)
-const activeTab = ref('plan')
 const input = ref(null)
 const question = ref('¿En qué tramo debo reservar más energía?')
 const aiAnswer = ref(null)
@@ -43,7 +40,7 @@ function invalidateResults() {
   status.value = 'ready'
 }
 
-watch([() => previous.distance, () => previous.hours, () => previous.minutes, mode],
+watch([() => previous.distance, () => previous.hours, () => previous.minutes],
   invalidateResults, { flush: 'sync' })
 
 const profileHasGaps = computed(() => route.value?.points.some(
@@ -92,29 +89,24 @@ function onDrop(event) {
   loadFile(event.dataTransfer?.files?.[0])
 }
 
-async function generate() {
+async function generate({ scrollToResults = true } = {}) {
   if (!route.value) return showError('Sube un GPX para empezar.')
   invalidateResults()
   const requestId = routeRevision
-  const analysisMode = mode.value
   const file = selectedFile.value
   const reference = { ...previous }
   error.value = ''
   status.value = 'loading'
   try {
     validatePrevious(reference)
-    const result = analysisMode === 'api'
-      ? await requestStrategy(file, reference)
-      : buildLocalStrategy(route.value, reference)
+    const result = await requestStrategy(file, reference)
     if (requestId !== routeRevision) return
     strategy.value = result
-    resultMode.value = analysisMode
     aiAnswer.value = null
     weather.value = null
     weatherError.value = ''
     status.value = 'done'
-    activeTab.value = 'plan'
-    document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (scrollToResults) document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch (issue) {
     if (requestId === routeRevision) showError(issue.message)
   }
@@ -164,10 +156,7 @@ onMounted(async () => {
     if (requestId !== fileLoadRevision || selectedFile.value) return
     route.value = routeMetrics(parseGpx(xml))
     selectedFile.value = new File([xml], 'demo-route.gpx', { type: 'application/gpx+xml' })
-    if (mode.value === 'demo') {
-      strategy.value = buildLocalStrategy(route.value, previous)
-      status.value = 'done'
-    }
+    await generate({ scrollToResults: false })
   } catch { /* The user can upload their own route. */ }
 })
 </script>
@@ -183,7 +172,7 @@ onMounted(async () => {
         <a href="#planificador">Planificador</a>
         <a href="#como-funciona">Cómo funciona</a>
       </nav>
-      <span class="top-pill"><span class="live-dot"></span> MVP · Trail intelligence</span>
+      <span class="top-pill"><span class="live-dot"></span> Made with FastAPI, Vue + MCP for BASF</span>
     </header>
 
     <main id="inicio">
@@ -226,26 +215,25 @@ onMounted(async () => {
           </article>
         </div>
 
-        <div class="action-bar"><div class="mode-control"><span class="mode-label">MODO DE ANÁLISIS</span><div class="mode-options"><button type="button" :class="{ selected: mode === 'demo' }" @click="mode = 'demo'">Demo local</button><button type="button" :class="{ selected: mode === 'api' }" @click="mode = 'api'">FastAPI + MCP</button></div></div><button class="generate-button" type="button" :disabled="status === 'loading'" @click="generate">{{ status === 'loading' ? 'Analizando ruta…' : 'Generar estrategia' }} <span aria-hidden="true">→</span></button></div>
-        <div v-if="mode === 'api'" class="inline-info">El modo MCP consulta la API FastAPI configurada. Puedes usar la ruta sintética de ejemplo o subir tu GPX. Las preguntas con IA requieren AI Gateway configurado en el backend.</div>
+        <div class="action-bar"><button class="generate-button" type="button" :disabled="status === 'loading'" @click="generate()">{{ status === 'loading' ? 'Analizando ruta…' : 'Generar estrategia' }} <span aria-hidden="true">→</span></button></div>
         <div v-if="error" class="error-message" role="alert">{{ error }}</div>
       </section>
 
       <section v-if="strategy" id="results" class="results page-width">
-        <div class="results-top"><div><div class="section-kicker">TU HOJA DE RUTA</div><h2>La montaña, a tu ritmo.</h2><p>Una lectura práctica de lo que viene.</p></div><div class="result-badge"><span class="live-dot"></span>{{ resultMode === 'demo' ? 'SIMULACIÓN LOCAL' : 'ANÁLISIS MCP' }}</div></div>
+        <div class="results-top"><div><div class="section-kicker">TU HOJA DE RUTA</div><h2>La montaña, a tu ritmo.</h2><p>Una lectura práctica de lo que viene.</p></div><div class="result-badge"><span class="live-dot"></span>ANÁLISIS MCP</div></div>
         <div class="metric-grid"><div class="metric"><span>DISTANCIA</span><strong>{{ Number(strategy.distanceKm).toFixed(1) }} <small>km</small></strong></div><div class="metric"><span>DESNIVEL POSITIVO</span><strong>+{{ Math.round(strategy.ascentM) }} <small>m</small></strong></div><div class="metric"><span>TIEMPO ESTIMADO</span><strong class="metric-time">{{ strategy.estimatedTime }}</strong></div></div>
         <div class="results-grid"><article class="profile-card"><div class="card-title"><div><span>PERFIL DE LA RUTA</span><h3>Cada metro cuenta</h3></div><span class="card-icon">⌁</span></div><div class="profile-plot"><svg v-if="profilePath" viewBox="0 0 600 145" preserveAspectRatio="none" role="img" aria-label="Perfil de elevación de la ruta"><defs><linearGradient id="profileFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b5e5bb" stop-opacity=".8"/><stop offset="1" stop-color="#b5e5bb" stop-opacity="0"/></linearGradient></defs><path v-if="!profileHasGaps" :d="`${profilePath} L 600 145 L 0 145 Z`" fill="url(#profileFill)"/><path :d="profilePath" fill="none" stroke="#d6ef8d" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div v-else class="no-profile">{{ route?.missingElevation ? 'GPX con altitudes incompletas' : 'GPX sin datos de elevación' }}</div></div><div class="plot-axis"><span>KM 0</span><span>{{ Number(strategy.distanceKm).toFixed(1) }} KM</span></div><div class="profile-tip"><span>↗</span><p>Usa el perfil para anticipar las subidas y repartir el esfuerzo antes de llegar a ellas.</p></div></article>
           <article class="focus-card"><span class="focus-eyebrow">EL CONSEJO CLAVE</span><div class="focus-symbol">✳</div><h3>La salida define<br />el final.</h3><p>Guarda energía al principio. Una carrera bien medida empieza con paciencia, especialmente si el desnivel llega más adelante.</p><div class="focus-footer">ESTRATEGIA &gt; IMPULSO <span>↗</span></div></article></div>
         <div class="segments-heading"><div><span class="section-kicker">TRAMO A TRAMO</span><h3>Tu carrera, por partes</h3></div><span>{{ strategy.segments?.length ?? 0 }} TRAMOS ANALIZADOS</span></div>
         <div class="segments"><article v-for="segment in strategy.segments" :key="segment.number" class="segment"><div class="segment-index">{{ String(segment.number).padStart(2, '0') }}</div><div class="segment-main"><div class="segment-km">KM {{ Number(segment.fromKm).toFixed(2) }} — {{ Number(segment.toKm).toFixed(2) }}</div><h4>{{ segment.title }}</h4><p>{{ segment.advice }}</p></div><div class="segment-stats"><div><span>RITMO ORIENTATIVO</span><strong>{{ segment.pace }} <small>min/km</small></strong></div><div class="grade" :class="segment.type">{{ segment.elevationChange >= 0 ? '+' : '' }}{{ Math.round(segment.elevationChange) }} m <span>↗</span></div></div></article></div>
         <p class="result-note">{{ strategy.note }}</p>
-        <article v-if="resultMode === 'api'" class="weather-card">
+        <article class="weather-card">
           <div class="weather-heading"><div><span class="section-kicker">HERRAMIENTA MCP EXTERNA</span><h3>Tiempo actual en la salida</h3></div><button type="button" :disabled="weatherLoading" @click="loadWeather">{{ weatherLoading ? 'Consultando…' : 'Consultar Open-Meteo' }}</button></div>
           <p>Consulta las condiciones actuales estimadas en el primer punto del GPX.</p>
           <div v-if="weatherError" class="error-message" role="alert">{{ weatherError }}</div>
           <div v-if="weather" class="weather-result"><strong>{{ Number(weather.temperatureC).toFixed(1) }} °C</strong><span>Viento {{ Number(weather.windSpeedKmh).toFixed(1) }} km/h</span><span>Precipitación {{ Number(weather.precipitationMm).toFixed(1) }} mm en {{ weather.intervalMinutes }} min</span><small>{{ weather.timeLocal.replace('T', ' ') }} · {{ weather.timezone }} · Datos: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Dato de la salida, no de toda la ruta ni de la fecha de carrera.</small></div>
         </article>
-        <article v-if="resultMode === 'api'" class="agent-card">
+        <article class="agent-card">
           <div class="agent-heading"><div><span class="section-kicker">ASISTENTE DE CARRERA</span><h3>Pregunta a tu ruta</h3></div><span class="agent-pill">IA + herramientas MCP</span></div>
           <p>Haz una pregunta concreta. El agente consultará los datos de tu recorrido antes de responder.</p>
           <form class="agent-form" @submit.prevent="askAgent"><label class="visually-hidden" for="route-question">Tu pregunta sobre la ruta</label><input id="route-question" v-model="question" maxlength="500" placeholder="¿Dónde debería reservar energía?" /><button type="submit" :disabled="aiLoading || !question.trim()">{{ aiLoading ? 'Consultando…' : 'Preguntar' }}</button></form>
