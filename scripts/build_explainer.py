@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "frontend" / "public"
 SITE = "https://trailio-one.vercel.app/"
-VOICE = "es-ES-ElviraNeural"
+VOICE = "es-ES-AlvaroNeural"
 SIZE = (1280, 720)
 DARK = (19, 52, 38)
 CREAM = (246, 247, 241)
@@ -209,7 +209,7 @@ def capture(build):
 
 async def synthesize(build):
     for index, scene in enumerate(SCENES, 1):
-        await edge_tts.Communicate(scene["voice"], VOICE, rate="+3%").save(
+        await edge_tts.Communicate(scene["voice"], VOICE, rate="-2%").save(
             str(build / f"voice-{index}.mp3"))
 
 
