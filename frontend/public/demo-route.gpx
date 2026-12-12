@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Trailio demo" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><name>Ruta de ejemplo · Sierra de Guadarrama</name><trkseg>
+    <trkpt lat="40.7760" lon="-4.0300"><ele>1260</ele></trkpt>
+    <trkpt lat="40.7800" lon="-4.0260"><ele>1290</ele></trkpt>
+    <trkpt lat="40.7840" lon="-4.0220"><ele>1350</ele></trkpt>
+    <trkpt lat="40.7880" lon="-4.0180"><ele>1430</ele></trkpt>
+    <trkpt lat="40.7920" lon="-4.0140"><ele>1500</ele></trkpt>
+    <trkpt lat="40.7960" lon="-4.0100"><ele>1550</ele></trkpt>
+    <trkpt lat="40.8000" lon="-4.0060"><ele>1510</ele></trkpt>
+    <trkpt lat="40.8040" lon="-4.0020"><ele>1470</ele></trkpt>
+    <trkpt lat="40.8080" lon="-3.9980"><ele>1450</ele></trkpt>
+    <trkpt lat="40.8120" lon="-3.9940"><ele>1480</ele></trkpt>
+    <trkpt lat="40.8160" lon="-3.9900"><ele>1570</ele></trkpt>
+    <trkpt lat="40.8200" lon="-3.9860"><ele>1640</ele></trkpt>
+    <trkpt lat="40.8240" lon="-3.9820"><ele>1680</ele></trkpt>
+    <trkpt lat="40.8280" lon="-3.9780"><ele>1610</ele></trkpt>
+    <trkpt lat="40.8320" lon="-3.9740"><ele>1550</ele></trkpt>
+    <trkpt lat="40.8360" lon="-3.9700"><ele>1490</ele></trkpt>
+    <trkpt lat="40.8400" lon="-3.9660"><ele>1430</ele></trkpt>
+    <trkpt lat="40.8440" lon="-3.9620"><ele>1390</ele></trkpt>
+  </trkseg></trk>
+</gpx>

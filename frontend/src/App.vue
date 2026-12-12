@@ -1,0 +1,187 @@
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { parseGpx, routeMetrics } from './lib/gpx'
+import { buildLocalStrategy } from './lib/strategy'
+import { requestStrategy, requestAnswer } from './lib/api'
+
+const previous = reactive({ distance: '18', hours: '2', minutes: '24' })
+const route = ref(null)
+const strategy = ref(null)
+const selectedFile = ref(null)
+const fileName = ref('Sierra de Guadarrama · ruta de ejemplo')
+const mode = ref('demo')
+const resultMode = ref('demo')
+const status = ref('ready')
+const error = ref('')
+const dragging = ref(false)
+const activeTab = ref('plan')
+const input = ref(null)
+const question = ref('¿En qué tramo debo reservar más energía?')
+const aiAnswer = ref(null)
+const aiError = ref('')
+const aiLoading = ref(false)
+
+const profilePath = computed(() => {
+  if (!route.value) return ''
+  const points = route.value.points.filter((_, index) => index % Math.max(1, Math.floor(route.value.points.length / 80)) === 0)
+  if (points.length < 2 || points.every((point) => point.ele === null)) return ''
+  const elevations = points.map((point) => point.ele ?? 0)
+  const low = Math.min(...elevations) - 30
+  const range = Math.max(80, Math.max(...elevations) - low)
+  return points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${(point.distance / route.value.distance * 600).toFixed(1)} ${(132 - ((point.ele ?? low) - low) / range * 108).toFixed(1)}`).join(' ')
+})
+
+function showError(message) {
+  error.value = message
+  status.value = 'error'
+}
+
+async function loadFile(file) {
+  if (!file) return
+  if (!file.name.toLowerCase().endsWith('.gpx')) return showError('Selecciona un archivo con extensión .gpx.')
+  if (file.size > 4 * 1024 * 1024) return showError('El GPX debe ocupar menos de 4 MiB.')
+  try {
+    const points = parseGpx(await file.text())
+    route.value = routeMetrics(points)
+    selectedFile.value = file
+    fileName.value = file.name
+    strategy.value = null
+    aiAnswer.value = null
+    status.value = 'ready'
+    error.value = ''
+  } catch (issue) { showError(issue.message) }
+}
+
+function onDrop(event) {
+  dragging.value = false
+  loadFile(event.dataTransfer?.files?.[0])
+}
+
+async function generate() {
+  if (!route.value) return showError('Sube un GPX para empezar.')
+  error.value = ''
+  status.value = 'loading'
+  try {
+    if (mode.value === 'api') {
+      if (!selectedFile.value) throw new Error('Sube un GPX para usar FastAPI.')
+      strategy.value = await requestStrategy(selectedFile.value, previous)
+    } else {
+      strategy.value = buildLocalStrategy(route.value, previous)
+    }
+    resultMode.value = mode.value
+    aiAnswer.value = null
+    status.value = 'done'
+    activeTab.value = 'plan'
+    document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } catch (issue) { showError(issue.message) }
+}
+
+async function askAgent() {
+  if (!selectedFile.value || !question.value.trim() || aiLoading.value) return
+  aiLoading.value = true
+  aiError.value = ''
+  aiAnswer.value = null
+  try {
+    aiAnswer.value = await requestAnswer(selectedFile.value, previous, question.value.trim())
+  } catch (issue) { aiError.value = issue.message }
+  finally { aiLoading.value = false }
+}
+
+onMounted(async () => {
+  try {
+    const response = await fetch('/demo-route.gpx')
+    if (!response.ok) return
+    const xml = await response.text()
+    route.value = routeMetrics(parseGpx(xml))
+    selectedFile.value = new File([xml], 'demo-route.gpx', { type: 'application/gpx+xml' })
+    strategy.value = buildLocalStrategy(route.value, previous)
+    status.value = 'done'
+  } catch { /* The user can upload their own route. */ }
+})
+</script>
+
+<template>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#inicio" aria-label="Trailio, inicio">
+        <span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 23 12 9l5 8 4-6 7 12H4Z" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/><circle cx="23" cy="7" r="2" fill="currentColor"/></svg></span>
+        <span>trailio<span class="brand-dot">.</span></span>
+      </a>
+      <nav class="top-nav" aria-label="Navegación principal">
+        <a href="#planificador">Planificador</a>
+        <a href="#como-funciona">Cómo funciona</a>
+      </nav>
+      <span class="top-pill"><span class="live-dot"></span> MVP · Trail intelligence</span>
+    </header>
+
+    <main id="inicio">
+      <section class="hero page-width">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> TU PRÓXIMA CARRERA EMPIEZA AQUÍ</div>
+          <h1>Corre el terreno.<br /><em>Conoce tu ritmo.</em></h1>
+          <p>Convierte el recorrido de tu próxima carrera y tu experiencia anterior en un plan de ritmo claro, tramo a tramo.</p>
+          <a class="hero-cta" href="#planificador">Crear mi estrategia <span aria-hidden="true">↗</span></a>
+          <div class="hero-foot"><span class="tiny-avatars">↗</span> Un plan para tus piernas, no para el corredor promedio.</div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="art-grid"></div>
+          <svg class="mountains" viewBox="0 0 680 390" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="mountainGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9bcab3"/><stop offset="1" stop-color="#2e664c"/></linearGradient></defs><path d="M0 390V280l105-116 76 72 108-157 73 90 83-126 103 151 52-56 80 94v158Z" fill="#396f55" opacity=".55"/><path d="M0 390V335l130-140 50 40 122-118 87 90 68-56 92 94 48-30 83 92v83Z" fill="url(#mountainGradient)"/><path d="M0 390V351l130-140 50 40 122-118 87 90 68-56 92 94 48-30 83 92" fill="none" stroke="#d7f0dc" stroke-width="2" opacity=".4"/></svg>
+          <div class="art-card"><span class="art-card-label">PRÓXIMA AVENTURA</span><strong>La ruta está lista.</strong><span>¿Y tú?</span><div class="art-card-line"><span></span></div></div>
+          <div class="art-coordinate">40°48' N &nbsp; 4°01' W<br/>SIERRA DE GUADARRAMA</div>
+          <div class="art-number">01 / 04</div>
+        </div>
+      </section>
+
+      <section id="planificador" class="workspace page-width">
+        <div class="section-heading"><div><div class="section-kicker">EL PLANIFICADOR</div><h2>Traza tu estrategia</h2><p>Dos datos de entrada. Una carrera mejor preparada.</p></div><div class="step-counter"><strong>01</strong><span>/</span> 02</div></div>
+
+        <div class="input-grid">
+          <article class="panel route-panel">
+            <div class="panel-heading"><div class="panel-icon">⌁</div><div><span class="panel-label">PASO 01</span><h3>Tu próxima ruta</h3></div></div>
+            <p class="panel-copy">Sube el recorrido GPX de la carrera que quieres preparar.</p>
+            <input ref="input" class="visually-hidden" type="file" accept=".gpx,application/gpx+xml" @change="loadFile($event.target.files?.[0]); $event.target.value = ''" />
+            <div class="drop-zone" :class="{ dragging }" role="button" tabindex="0" aria-label="Seleccionar archivo GPX" @click="input?.click()" @keydown.enter="input?.click()" @keydown.space.prevent="input?.click()" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="onDrop">
+              <div class="upload-icon">↥</div><strong>Arrastra tu archivo GPX aquí</strong><span>o <u>explora tus archivos</u></span><small>Formato .gpx · máximo 4 MiB</small>
+            </div>
+            <div v-if="route" class="file-chip"><span class="file-symbol">✓</span><div><strong>{{ fileName }}</strong><small>{{ route.distance.toFixed(1) }} km · +{{ Math.round(route.ascent) }} m</small></div><span class="file-state">CARGADO</span></div>
+          </article>
+
+          <article class="panel history-panel">
+            <div class="panel-heading"><div class="panel-icon">◷</div><div><span class="panel-label">PASO 02</span><h3>Tu última carrera</h3></div></div>
+            <p class="panel-copy">Una referencia real para adaptar las estimaciones a tu ritmo.</p>
+            <div class="form-fields"><label>Distancia recorrida <div class="field"><input v-model="previous.distance" type="number" min="0.1" step="0.1" inputmode="decimal" /><span>km</span></div></label><div class="time-label">Tiempo total</div><div class="time-fields"><label class="field"><input v-model="previous.hours" type="number" min="0" max="99" inputmode="numeric" aria-label="Horas" /><span>h</span></label><label class="field"><input v-model="previous.minutes" type="number" min="0" max="59" inputmode="numeric" aria-label="Minutos" /><span>min</span></label></div></div>
+            <div class="history-hint"><span>✦</span> No necesitas un reloj GPS ni datos complicados para empezar.</div>
+          </article>
+        </div>
+
+        <div class="action-bar"><div class="mode-control"><span class="mode-label">MODO DE ANÁLISIS</span><div class="mode-options"><button type="button" :class="{ selected: mode === 'demo' }" @click="mode = 'demo'">Demo local</button><button type="button" :class="{ selected: mode === 'api' }" @click="mode = 'api'">FastAPI + MCP</button></div></div><button class="generate-button" type="button" :disabled="status === 'loading'" @click="generate">{{ status === 'loading' ? 'Analizando ruta…' : 'Generar estrategia' }} <span aria-hidden="true">→</span></button></div>
+        <div v-if="mode === 'api'" class="inline-info">El modo MCP consulta la API FastAPI configurada. Puedes usar la ruta sintética de ejemplo o subir tu GPX. Las preguntas con IA requieren AI Gateway configurado en el backend.</div>
+        <div v-if="error" class="error-message" role="alert">{{ error }}</div>
+      </section>
+
+      <section v-if="strategy" id="results" class="results page-width">
+        <div class="results-top"><div><div class="section-kicker">TU HOJA DE RUTA</div><h2>La montaña, a tu ritmo.</h2><p>Una lectura práctica de lo que viene.</p></div><div class="result-badge"><span class="live-dot"></span>{{ resultMode === 'demo' ? 'SIMULACIÓN LOCAL' : 'ANÁLISIS MCP' }}</div></div>
+        <div class="metric-grid"><div class="metric"><span>DISTANCIA</span><strong>{{ Number(strategy.distanceKm).toFixed(1) }} <small>km</small></strong></div><div class="metric"><span>DESNIVEL POSITIVO</span><strong>+{{ Math.round(strategy.ascentM) }} <small>m</small></strong></div><div class="metric"><span>TIEMPO ESTIMADO</span><strong class="metric-time">{{ strategy.estimatedTime }}</strong></div></div>
+        <div class="results-grid"><article class="profile-card"><div class="card-title"><div><span>PERFIL DE LA RUTA</span><h3>Cada metro cuenta</h3></div><span class="card-icon">⌁</span></div><div class="profile-plot"><svg v-if="profilePath" viewBox="0 0 600 145" preserveAspectRatio="none" role="img" aria-label="Perfil de elevación de la ruta"><defs><linearGradient id="profileFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b5e5bb" stop-opacity=".8"/><stop offset="1" stop-color="#b5e5bb" stop-opacity="0"/></linearGradient></defs><path :d="`${profilePath} L 600 145 L 0 145 Z`" fill="url(#profileFill)"/><path :d="profilePath" fill="none" stroke="#d6ef8d" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div v-else class="no-profile">GPX sin datos de elevación</div></div><div class="plot-axis"><span>KM 0</span><span>{{ Number(strategy.distanceKm).toFixed(1) }} KM</span></div><div class="profile-tip"><span>↗</span><p>Usa el perfil para anticipar las subidas y repartir el esfuerzo antes de llegar a ellas.</p></div></article>
+          <article class="focus-card"><span class="focus-eyebrow">EL CONSEJO CLAVE</span><div class="focus-symbol">✳</div><h3>La salida define<br />el final.</h3><p>Guarda energía al principio. Una carrera bien medida empieza con paciencia, especialmente si el desnivel llega más adelante.</p><div class="focus-footer">ESTRATEGIA &gt; IMPULSO <span>↗</span></div></article></div>
+        <div class="segments-heading"><div><span class="section-kicker">TRAMO A TRAMO</span><h3>Tu carrera, por partes</h3></div><span>{{ strategy.segments?.length ?? 0 }} TRAMOS ANALIZADOS</span></div>
+        <div class="segments"><article v-for="segment in strategy.segments" :key="segment.number" class="segment"><div class="segment-index">{{ String(segment.number).padStart(2, '0') }}</div><div class="segment-main"><div class="segment-km">KM {{ Number(segment.fromKm).toFixed(2) }} — {{ Number(segment.toKm).toFixed(2) }}</div><h4>{{ segment.title }}</h4><p>{{ segment.advice }}</p></div><div class="segment-stats"><div><span>RITMO ORIENTATIVO</span><strong>{{ segment.pace }} <small>min/km</small></strong></div><div class="grade" :class="segment.type">{{ segment.elevationChange >= 0 ? '+' : '' }}{{ Math.round(segment.elevationChange) }} m <span>↗</span></div></div></article></div>
+        <p class="result-note">{{ strategy.note }}</p>
+        <article v-if="resultMode === 'api'" class="agent-card">
+          <div class="agent-heading"><div><span class="section-kicker">ASISTENTE DE CARRERA</span><h3>Pregunta a tu ruta</h3></div><span class="agent-pill">IA + herramientas MCP</span></div>
+          <p>Haz una pregunta concreta. El agente consultará los datos de tu recorrido antes de responder.</p>
+          <form class="agent-form" @submit.prevent="askAgent"><label class="visually-hidden" for="route-question">Tu pregunta sobre la ruta</label><input id="route-question" v-model="question" maxlength="500" placeholder="¿Dónde debería reservar energía?" /><button type="submit" :disabled="aiLoading || !question.trim()">{{ aiLoading ? 'Consultando…' : 'Preguntar' }}</button></form>
+          <div v-if="aiError" class="error-message" role="alert">{{ aiError }}</div>
+          <div v-if="aiAnswer" class="agent-answer"><strong>Respuesta</strong><p>{{ aiAnswer.answer }}</p><small>Herramientas MCP consultadas: {{ aiAnswer.toolsUsed.join(', ') }}</small></div>
+        </article>
+      </section>
+
+      <section id="como-funciona" class="how page-width"><div class="section-kicker">BAJO EL CAPÓ</div><h2>Datos reales. Decisiones claras.</h2><div class="how-grid"><div><span class="how-number">01</span><h3>Tu recorrido</h3><p>El GPX aporta distancia, perfil de elevación y tramos de la ruta.</p></div><div><span class="how-number">02</span><h3>Tu referencia</h3><p>Tu última carrera permite partir de un ritmo que ya conoces.</p></div><div><span class="how-number">03</span><h3>Tu estrategia</h3><p>FastAPI consulta el servidor MCP para calcular el plan. Si haces una pregunta, la IA elige herramientas MCP para responder.</p></div></div><div class="tech-note">Las cifras proceden de reglas heurísticas; la IA explica la ruta y no sustituye un plan de entrenamiento.</div></section>
+    </main>
+    <footer><div class="page-width footer-content"><span class="brand footer-brand">trailio<span class="brand-dot">.</span></span><span>Planifica con cabeza. Corre con ganas.</span><span>Hecho para explorar ↗</span></div></footer>
+  </div>
+</template>
+
+<style scoped>
+.agent-card{margin-top:28px;padding:27px 30px;background:#fff;border:1px solid #dfe8db;border-radius:8px}.agent-heading{display:flex;align-items:start;justify-content:space-between;gap:15px}.agent-heading h3{font:700 27px Outfit,sans-serif;letter-spacing:-.04em;margin:7px 0}.agent-pill{font-size:10px;font-weight:800;color:#39734e;background:#e8f3e5;padding:9px 12px;border-radius:99px;white-space:nowrap}.agent-card>p{font-size:12px;color:#798b7c;line-height:1.6;margin:8px 0 17px}.agent-form{display:flex;gap:9px}.agent-form input{flex:1;min-width:0;border:1px solid #dce5d8;border-radius:5px;padding:12px 14px;outline:none}.agent-form input:focus{border-color:#80aa74}.agent-form button{border:0;background:#193c2b;color:#fff;border-radius:5px;padding:0 20px;font-weight:700;font-size:12px}.agent-form button:disabled{opacity:.55}.agent-answer{margin-top:18px;border-left:3px solid #88b76f;padding:5px 0 5px 15px}.agent-answer strong{font-size:11px;color:#3d6c48}.agent-answer p{font-size:14px;line-height:1.65;margin:8px 0}.agent-answer small{font-size:10px;color:#839585}@media(max-width:640px){.agent-card{padding:21px}.agent-heading{flex-direction:column}.agent-form{flex-direction:column}.agent-form button{padding:13px}}
+</style>

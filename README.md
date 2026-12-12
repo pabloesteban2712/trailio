@@ -1,0 +1,63 @@
+# Trailio · MVP de trail con Vue, FastAPI, MCP e IA
+
+## Qué hace
+
+Carga un GPX y la distancia y tiempo de una carrera anterior. El modo local
+permite explorar la interfaz sin servidor. El modo conectado llama a FastAPI,
+que usa herramientas MCP en memoria y `prepare_route` para calcular una
+estrategia heurística. Puedes hacer una pregunta sobre la ruta: un modelo de
+Vercel AI Gateway elige herramientas MCP y devuelve una respuesta con `toolsUsed`.
+
+La estrategia calculada no es una predicción de IA. La IA interviene solo en las
+preguntas y no modifica las cifras de distancia, desnivel o ritmo.
+
+## Arrancar en Windows PowerShell
+
+Desde la raíz `APP TRAIL`:
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.\backend\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+En otra terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Para responder preguntas con el modelo, antes de arrancar FastAPI configura
+`AI_GATEWAY_API_KEY` en esa terminal. Opcionalmente configura `AI_GATEWAY_MODEL`;
+por defecto se usa `openai/gpt-4o-mini`. La clave no debe guardarse en el código.
+
+## Desplegar en Vercel
+
+Crea **un proyecto Vercel** desde la raíz del repositorio. Selecciona el
+framework **Services** y deja Root Directory en la raíz. `vercel.toml` define
+dos servicios dentro del mismo despliegue: Vue en `/` y FastAPI en `/api/*`.
+Añade `AI_GATEWAY_API_KEY` en las variables del proyecto y, si quieres cambiar
+el modelo, `AI_GATEWAY_MODEL`. Despliega una sola vez y comprueba
+`https://<proyecto>.vercel.app/health` y la página principal.
+
+El navegador usa rutas relativas `/api/...` en el mismo dominio, así que no
+necesita URL adicional ni CORS. La clave permanece en el backend. Cada petición
+usa MCP en memoria con su propia estrategia; no hay servidor MCP público ni
+proceso persistente. Los previews también usan su propio dominio único.
+
+## Verificar
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v
+```
+
+```powershell
+cd frontend
+npm run build
+```
+
+La prueba del agente usa un modelo simulado y herramientas MCP reales. Para
+probar la respuesta de IA en vivo se necesita una clave API válida.
+
+El alcance y los contratos están en [SDD](SDD/README.md).

@@ -1,0 +1,39 @@
+# 03 · Implementación
+
+## Responsabilidades actuales
+
+| Módulo | Responsabilidad |
+| --- | --- |
+| frontend/src/App.vue | Formulario, modo demo, resultados y preguntas. |
+| frontend/src/lib/gpx.js | Vista previa local del recorrido. |
+| frontend/src/lib/strategy.js | Simulación local de demostración. |
+| frontend/src/lib/api.js | Petición HTTP y mensajes de error 400/422. |
+| backend/main.py | Validar el formulario y exponer los endpoints HTTP. |
+| backend/mcp_server.py | Publicar herramientas MCP de estrategia y consulta. |
+| backend/mcp_client.py | Abrir el cliente MCP en memoria y validar resultados. |
+| backend/agent.py | Orquestar el modelo y las llamadas a herramientas MCP. |
+| backend/gpx.py | Leer GPX, validar coordenadas, calcular distancia y desnivel, formar tramos. |
+| backend/strategy.py | Estimar tiempos y explicar los tramos con reglas explícitas. |
+| backend/models.py | Contratos de datos y respuesta HTTP. |
+| backend/tests/test_backend.py | Verificación de métricas, errores y flujo HTTP. |
+
+## Estado
+
+El backend devuelve 200 con una estrategia heurística calculada por el servidor
+MCP. La pregunta libre usa un modelo externo que elige herramientas MCP.
+Sin `AI_GATEWAY_API_KEY`, la estrategia sigue operativa y el endpoint de preguntas
+devuelve 503. La heurística no se presenta como predicción de IA.
+
+El despliegue usa un proyecto Vercel con dos Services: Vue en `/` y FastAPI
+en `/api/*` (más `/health`). `vercel.toml` define las rutas. El navegador usa
+URLs relativas y el modelo accede a Vercel AI Gateway solo desde FastAPI.
+
+## Verificación
+
+Desde la raíz, usar backend/.venv y las instrucciones de backend/README.md.
+Ejecutar python -m unittest discover -s backend/tests -v con ese intérprete.
+En frontend, ejecutar npm run build.
+
+La suite cubre Haversine, desnivel, cortes entre segmentos, namespaces,
+altitudes ausentes, archivos y referencias inválidos, contrato HTTP y GPX de
+ejemplo. La integración MCP se verifica mediante la API y pruebas del cliente.
