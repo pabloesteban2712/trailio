@@ -6,6 +6,8 @@ Estrategia: `Vue → FastAPI → cliente MCP en memoria → prepare_route → Fa
 
 Preguntas: `Vue → FastAPI → modelo IA → herramientas MCP elegidas por el modelo → FastAPI → Vue`.
 
+Clima: `Vue → FastAPI → cliente MCP → weather_at_start → Open-Meteo → Vue`.
+
 Vue no se conecta directamente al servidor MCP; FastAPI es su cliente.
 
 ## API HTTP
@@ -53,6 +55,14 @@ Errores:
 `POST /api/ask` recibe los mismos tres campos más `question` (1 a 500 caracteres).
 Devuelve `{"answer":"...","toolsUsed":["route_overview"],"model":"..."}`.
 
+`POST /api/weather` recibe solo `gpx` como archivo `.gpx` (máximo 4 MiB).
+Devuelve la hora local del dato, latitud y longitud de la salida, temperatura en
+°C, viento en km/h, precipitación en mm, intervalo del dato en minutos y
+`source: "Open-Meteo"`. El resultado
+representa condiciones actuales estimadas por el modelo meteorológico para la
+celda próxima a la salida, no la meteorología futura de la carrera ni de toda
+la ruta. Si el proveedor no responde o devuelve datos inválidos, devuelve 503.
+
 ## Reglas del análisis actual
 
 - Límite: 4 MiB (4 * 1024 * 1024 bytes) y 50 000 puntos. Recorrido mínimo: un metro.
@@ -73,5 +83,10 @@ Devuelve `{"answer":"...","toolsUsed":["route_overview"],"model":"..."}`.
 | `route_overview` | Consultar distancia, desnivel, tiempo y advertencias. |
 | `segment_details` | Consultar un tramo concreto. |
 | `critical_segments` | Identificar el tramo con más subida y el de mayor tiempo. |
+| `weather_at_start` | Consultar Open-Meteo para las condiciones actuales estimadas en las coordenadas de la salida. |
 
 Las herramientas reciben y devuelven datos estructurados. Las herramientas de consulta reciben la estrategia de la petición; no guardan estado global. FastAPI inyecta esa estrategia en las llamadas MCP, mientras el modelo solo elige la herramienta y, para `segment_details`, el número de tramo. El cálculo sigue siendo heurístico.
+
+Para `weather_at_start`, FastAPI inyecta las coordenadas tomadas del GPX validado;
+el modelo no decide la URL ni las coordenadas del proveedor. La consulta tiene
+timeout y el dato externo no modifica la estrategia heurística.

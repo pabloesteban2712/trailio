@@ -11,11 +11,12 @@ Un corredor carga el GPX de su próxima carrera y aporta distancia y tiempo de u
 - Modo demo local, identificable como simulación sin IA ni MCP.
 - Modo conectado: FastAPI consulta un servidor MCP para calcular la estrategia heurística.
 - Asistente de preguntas con IA: el modelo elige herramientas MCP para consultar la ruta y muestra qué herramientas usó. Requiere una clave de API externa.
+- Consulta opcional de condiciones meteorológicas actuales estimadas en la salida del GPX. FastAPI llama a una herramienta MCP que consulta Open-Meteo; el agente puede usar la misma herramienta cuando la pregunta trate del tiempo.
 - Los consejos muestran cautela: una estimación no sustituye el conocimiento del corredor ni considera clima o estado físico.
 
 ## Fuera del MVP
 
-Cuentas de usuario, mapas interactivos, seguimiento GPS en directo, integraciones con relojes, planes de entrenamiento longitudinales y predicción de rendimiento validada científicamente.
+Cuentas de usuario, mapas interactivos, seguimiento GPS en directo, integraciones con relojes, planes de entrenamiento longitudinales, previsión para la fecha de carrera y predicción de rendimiento validada científicamente.
 
 ## Criterios de aceptación
 
@@ -28,3 +29,5 @@ Cuentas de usuario, mapas interactivos, seguimiento GPS en directo, integracione
 7. El modo conectado llama al servidor MCP y devuelve sus datos estructurados.
 8. Sin clave de IA, la estrategia sigue disponible y las preguntas muestran un error claro.
 9. Con un modelo configurado, la respuesta a una pregunta incluye las herramientas MCP consultadas.
+10. En modo conectado, el usuario puede consultar temperatura, viento y precipitación actuales estimados en la salida del GPX; la interfaz muestra hora, fuente y que el dato no representa toda la ruta.
+11. Si Open-Meteo falla, la estrategia sigue disponible y la consulta de clima muestra un error claro.

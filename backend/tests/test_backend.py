@@ -3,13 +3,17 @@ import unittest
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
+import httpx
 from fastapi.testclient import TestClient
+from openai import PermissionDeniedError
 
-from backend.main import app
+from backend.main import app, gateway_http_error
 from backend.gpx import (MAX_GPX_BYTES, Point, analyze_route, calculate_distance_km,
                          calculate_elevation, distance_between_points, validate_gpx)
 from backend.agent import answer_question
 from backend.mcp_client import call_tool, prepare_strategy, trail_mcp_client
+from backend.models import WeatherAtStart
+from backend.weather import WeatherUnavailable, fetch_current_weather
 
 def gpx(tracks, namespace=""):
     attr = f' xmlns="{namespace}"' if namespace else ""
@@ -23,6 +27,9 @@ def gpx(tracks, namespace=""):
     return (f"<gpx{attr}><trk>" + "".join(segments) + "</trk></gpx>").encode()
 
 VALID = gpx([[(0, 0, 100), (0, 0.01, 130), (0, 0.02, 120), (0, 0.03, 150)]])
+WEATHER = WeatherAtStart(latitude=0, longitude=0, timeLocal="2026-12-12T10:15",
+    timezone="Europe/Madrid", temperatureC=8.2, windSpeedKmh=12.4,
+    precipitationMm=0.1, intervalMinutes=15, source="Open-Meteo")
 
 class MetricsTests(unittest.TestCase):
     def test_haversine(self):
@@ -73,6 +80,24 @@ class MetricsTests(unittest.TestCase):
             analyze_route(gpx([[(0, 0, 10), (0, 0, 20)]]))
 
 class ApiTests(unittest.TestCase):
+    def test_gateway_credit_error_survives_mcp_exception_group(self):
+        response = httpx.Response(403, request=httpx.Request("POST", "https://ai-gateway.vercel.sh/v1/responses"))
+        denied = PermissionDeniedError(
+            "To use free AI Gateway credit, add a credit card in the Vercel dashboard.",
+            response=response, body=None)
+        wrapped = ExceptionGroup("MCP", [ExceptionGroup("session", [denied])])
+        result = gateway_http_error(wrapped)
+        self.assertEqual(result.status_code, 503)
+        self.assertIn("método de pago", result.detail)
+        with patch.dict("os.environ", {"AI_GATEWAY_API_KEY": "test-key"}), \
+             patch("backend.main.answer_question", side_effect=wrapped):
+            api_response = TestClient(app).post("/api/ask",
+                files={"gpx": ("route.gpx", VALID, "application/gpx+xml")},
+                data={"previous_distance_km": "10", "previous_time_minutes": "60",
+                      "question": "¿Qué tramo es más duro?"})
+        self.assertEqual(api_response.status_code, 503)
+        self.assertIn("método de pago", api_response.json()["detail"])
+
     def setUp(self):
         self.client = TestClient(app)
 
@@ -87,6 +112,24 @@ class ApiTests(unittest.TestCase):
 
     def test_health(self):
         self.assertEqual(self.client.get("/health").json(), {"status": "ok"})
+
+    def test_weather_uses_real_mcp_tool_and_start_coordinates(self):
+        with patch("backend.mcp_server.fetch_current_weather", return_value=WEATHER) as provider:
+            response = self.client.post("/api/weather",
+                files={"gpx": ("route.gpx", VALID, "application/gpx+xml")})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["source"], "Open-Meteo")
+        provider.assert_awaited_once_with(0.0, 0.0)
+
+    def test_weather_failure_does_not_break_strategy(self):
+        with patch("backend.mcp_server.fetch_current_weather",
+                   side_effect=WeatherUnavailable("Proveedor no disponible")), \
+             patch("backend.main.logger"):
+            weather = self.client.post("/api/weather",
+                files={"gpx": ("route.gpx", VALID, "application/gpx+xml")})
+        self.assertEqual(weather.status_code, 503)
+        self.assertIn("clima actual", weather.json()["detail"])
+        self.assertEqual(self.post().status_code, 200)
 
     def test_strategy_contract(self):
         response = self.post()
@@ -187,12 +230,64 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             strategy = await prepare_strategy(client, VALID, 10, 60)
             self.assertGreater((await call_tool(client, "route_overview",
                                                 {"strategy": strategy.model_dump()}))["distanceKm"], 0)
-            result = await answer_question(client, "¿Dónde reservo energía?", strategy, ai_client=fake)
+            result = await answer_question(client, "¿Dónde reservo energía?", strategy,
+                                           Point(0, 0, 100), ai_client=fake)
         self.assertEqual(result["toolsUsed"], ["segment_details"])
         self.assertIn("primer tramo", result["answer"])
         self.assertEqual(fake.responses.inputs[0]["tool_choice"], "required")
         self.assertNotIn("strategy", fake.responses.inputs[0]["tools"][0]["parameters"]["properties"])
         self.assertEqual(fake.responses.inputs[1]["input"][-1]["call_id"], "call_1")
+
+    async def test_agent_can_consult_external_weather_via_mcp(self):
+        call = SimpleNamespace(type="function_call", name="weather_at_start",
+                               arguments="{}", call_id="weather_1")
+        results = [SimpleNamespace(status="completed", output=[call], output_text=""),
+                   SimpleNamespace(status="completed", output=[],
+                                   output_text="En la salida hay 8,2 °C; dato actual estimado.")]
+
+        class FakeResponses:
+            def __init__(self):
+                self.inputs = []
+
+            async def create(self, **kwargs):
+                self.inputs.append(kwargs)
+                return results.pop(0)
+
+        fake = SimpleNamespace(responses=FakeResponses())
+        with patch("backend.mcp_server.fetch_current_weather", return_value=WEATHER) as provider:
+            async with trail_mcp_client() as client:
+                strategy = await prepare_strategy(client, VALID, 10, 60)
+                result = await answer_question(client, "¿Qué tiempo hace en la salida?",
+                                               strategy, Point(0, 0, 100), ai_client=fake)
+        self.assertEqual(result["toolsUsed"], ["weather_at_start"])
+        provider.assert_awaited_once_with(0, 0)
+        weather_tool = next(tool for tool in fake.responses.inputs[0]["tools"]
+                            if tool["name"] == "weather_at_start")
+        self.assertEqual(weather_tool["parameters"]["properties"], {})
+
+
+class WeatherProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_open_meteo_response_is_validated(self):
+        def handler(request):
+            self.assertEqual(request.url.params["current"],
+                             "temperature_2m,wind_speed_10m,precipitation")
+            return httpx.Response(200, json={"timezone": "Europe/Madrid",
+                "current": {"time": "2026-12-12T10:15", "interval": 900,
+                            "temperature_2m": 8.2, "wind_speed_10m": 12.4,
+                            "precipitation": 0.1}})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            result = await fetch_current_weather(40.0, -4.0, client=client)
+        self.assertEqual(result.source, "Open-Meteo")
+        self.assertEqual(result.intervalMinutes, 15)
+        self.assertEqual(result.longitude, -4.0)
+
+    async def test_missing_weather_data_is_rejected(self):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json={"timezone": "Europe/Madrid",
+                                                      "current": {"time": "2026-12-12T10:15"}}))) as client:
+            with self.assertRaises(WeatherUnavailable):
+                await fetch_current_weather(40.0, -4.0, client=client)
 
 if __name__ == "__main__":
     unittest.main()

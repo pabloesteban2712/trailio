@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { parseGpx, routeMetrics } from './lib/gpx'
 import { buildLocalStrategy } from './lib/strategy'
-import { requestStrategy, requestAnswer } from './lib/api'
+import { requestStrategy, requestAnswer, requestWeather } from './lib/api'
 
 const previous = reactive({ distance: '18', hours: '2', minutes: '24' })
 const route = ref(null)
@@ -20,6 +20,9 @@ const question = ref('¿En qué tramo debo reservar más energía?')
 const aiAnswer = ref(null)
 const aiError = ref('')
 const aiLoading = ref(false)
+const weather = ref(null)
+const weatherError = ref('')
+const weatherLoading = ref(false)
 
 const profilePath = computed(() => {
   if (!route.value) return ''
@@ -47,6 +50,8 @@ async function loadFile(file) {
     fileName.value = file.name
     strategy.value = null
     aiAnswer.value = null
+    weather.value = null
+    weatherError.value = ''
     status.value = 'ready'
     error.value = ''
   } catch (issue) { showError(issue.message) }
@@ -70,6 +75,8 @@ async function generate() {
     }
     resultMode.value = mode.value
     aiAnswer.value = null
+    weather.value = null
+    weatherError.value = ''
     status.value = 'done'
     activeTab.value = 'plan'
     document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -85,6 +92,17 @@ async function askAgent() {
     aiAnswer.value = await requestAnswer(selectedFile.value, previous, question.value.trim())
   } catch (issue) { aiError.value = issue.message }
   finally { aiLoading.value = false }
+}
+
+async function loadWeather() {
+  if (!selectedFile.value || weatherLoading.value) return
+  weatherLoading.value = true
+  weatherError.value = ''
+  weather.value = null
+  try {
+    weather.value = await requestWeather(selectedFile.value)
+  } catch (issue) { weatherError.value = issue.message }
+  finally { weatherLoading.value = false }
 }
 
 onMounted(async () => {
@@ -167,6 +185,12 @@ onMounted(async () => {
         <div class="segments-heading"><div><span class="section-kicker">TRAMO A TRAMO</span><h3>Tu carrera, por partes</h3></div><span>{{ strategy.segments?.length ?? 0 }} TRAMOS ANALIZADOS</span></div>
         <div class="segments"><article v-for="segment in strategy.segments" :key="segment.number" class="segment"><div class="segment-index">{{ String(segment.number).padStart(2, '0') }}</div><div class="segment-main"><div class="segment-km">KM {{ Number(segment.fromKm).toFixed(2) }} — {{ Number(segment.toKm).toFixed(2) }}</div><h4>{{ segment.title }}</h4><p>{{ segment.advice }}</p></div><div class="segment-stats"><div><span>RITMO ORIENTATIVO</span><strong>{{ segment.pace }} <small>min/km</small></strong></div><div class="grade" :class="segment.type">{{ segment.elevationChange >= 0 ? '+' : '' }}{{ Math.round(segment.elevationChange) }} m <span>↗</span></div></div></article></div>
         <p class="result-note">{{ strategy.note }}</p>
+        <article v-if="resultMode === 'api'" class="weather-card">
+          <div class="weather-heading"><div><span class="section-kicker">HERRAMIENTA MCP EXTERNA</span><h3>Tiempo actual en la salida</h3></div><button type="button" :disabled="weatherLoading" @click="loadWeather">{{ weatherLoading ? 'Consultando…' : 'Consultar Open-Meteo' }}</button></div>
+          <p>Consulta las condiciones actuales estimadas en el primer punto del GPX.</p>
+          <div v-if="weatherError" class="error-message" role="alert">{{ weatherError }}</div>
+          <div v-if="weather" class="weather-result"><strong>{{ Number(weather.temperatureC).toFixed(1) }} °C</strong><span>Viento {{ Number(weather.windSpeedKmh).toFixed(1) }} km/h</span><span>Precipitación {{ Number(weather.precipitationMm).toFixed(1) }} mm en {{ weather.intervalMinutes }} min</span><small>{{ weather.timeLocal.replace('T', ' ') }} · {{ weather.timezone }} · Datos: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Dato de la salida, no de toda la ruta ni de la fecha de carrera.</small></div>
+        </article>
         <article v-if="resultMode === 'api'" class="agent-card">
           <div class="agent-heading"><div><span class="section-kicker">ASISTENTE DE CARRERA</span><h3>Pregunta a tu ruta</h3></div><span class="agent-pill">IA + herramientas MCP</span></div>
           <p>Haz una pregunta concreta. El agente consultará los datos de tu recorrido antes de responder.</p>
@@ -183,5 +207,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.weather-card{margin-top:24px;padding:24px 30px;background:#fff;border:1px solid #dfe8db;border-radius:8px}.weather-heading{display:flex;align-items:center;justify-content:space-between;gap:15px}.weather-heading h3{font:700 23px Outfit,sans-serif;letter-spacing:-.03em;margin:7px 0}.weather-heading button{border:0;background:#193c2b;color:#fff;border-radius:5px;padding:12px 16px;font-weight:700;font-size:12px}.weather-heading button:disabled{opacity:.55}.weather-card>p{font-size:12px;color:#798b7c;line-height:1.6;margin:8px 0 15px}.weather-result{display:flex;align-items:baseline;gap:17px;flex-wrap:wrap;color:#193c2b}.weather-result strong{font:700 27px Outfit,sans-serif}.weather-result span{font-size:12px}.weather-result small{flex-basis:100%;font-size:10px;color:#667d6c;line-height:1.5}.weather-result a{color:#39734e}@media(max-width:640px){.weather-card{padding:21px}.weather-heading{align-items:flex-start;flex-direction:column}.weather-result{gap:9px}}
 .agent-card{margin-top:28px;padding:27px 30px;background:#fff;border:1px solid #dfe8db;border-radius:8px}.agent-heading{display:flex;align-items:start;justify-content:space-between;gap:15px}.agent-heading h3{font:700 27px Outfit,sans-serif;letter-spacing:-.04em;margin:7px 0}.agent-pill{font-size:10px;font-weight:800;color:#39734e;background:#e8f3e5;padding:9px 12px;border-radius:99px;white-space:nowrap}.agent-card>p{font-size:12px;color:#798b7c;line-height:1.6;margin:8px 0 17px}.agent-form{display:flex;gap:9px}.agent-form input{flex:1;min-width:0;border:1px solid #dce5d8;border-radius:5px;padding:12px 14px;outline:none}.agent-form input:focus{border-color:#80aa74}.agent-form button{border:0;background:#193c2b;color:#fff;border-radius:5px;padding:0 20px;font-weight:700;font-size:12px}.agent-form button:disabled{opacity:.55}.agent-answer{margin-top:18px;border-left:3px solid #88b76f;padding:5px 0 5px 15px}.agent-answer strong{font-size:11px;color:#3d6c48}.agent-answer p{font-size:14px;line-height:1.65;margin:8px 0}.agent-answer small{font-size:10px;color:#839585}@media(max-width:640px){.agent-card{padding:21px}.agent-heading{flex-direction:column}.agent-form{flex-direction:column}.agent-form button{padding:13px}}
 </style>

@@ -66,6 +66,10 @@ def read_gpx(contents: bytes) -> list[list[Point]]:
 def validate_gpx(gpx_contents: bytes) -> None:
     read_gpx(gpx_contents)
 
+def route_start(gpx_contents: bytes) -> Point:
+    """Coordenadas del primer punto de track validado, sin consultar servicios externos."""
+    return read_gpx(gpx_contents)[0][0]
+
 def distance_between_points(first: Point, second: Point) -> float:
     lat1, lat2 = math.radians(first.latitude), math.radians(second.latitude)
     dlat = lat2 - lat1

@@ -4,29 +4,32 @@ import os
 
 from openai import AsyncOpenAI, OpenAIError
 
+from .gpx import Point
 from .mcp_client import call_tool
 
-AGENT_TOOLS = {"route_overview", "segment_details", "critical_segments"}
+AGENT_TOOLS = {"route_overview", "segment_details", "critical_segments", "weather_at_start"}
 MAX_CALLS = 4
 SYSTEM_PROMPT = (
     "Eres un asistente de preparación de trail. Responde en español, de forma breve y útil. "
     "Consulta las herramientas disponibles para fundamentar la respuesta. "
     "Usa solo los datos devueltos; no inventes tiempos, pendientes, meteorología ni datos médicos. "
     "Los ritmos son estimaciones heurísticas, no predicciones validadas. "
-    "Si faltan altitudes, adviértelo."
+    "Si faltan altitudes, adviértelo. Si preguntan por el tiempo, usa weather_at_start. "
+    "Ese dato es una estimación actual de Open-Meteo solo para la salida, no un pronóstico de carrera."
 )
 
 
 MODEL_TOOL_PARAMETERS = {
     "route_overview": {"type": "object", "properties": {}, "additionalProperties": False},
     "critical_segments": {"type": "object", "properties": {}, "additionalProperties": False},
+    "weather_at_start": {"type": "object", "properties": {}, "additionalProperties": False},
     "segment_details": {"type": "object", "properties": {
         "number": {"type": "integer", "minimum": 1}},
         "required": ["number"], "additionalProperties": False},
 }
 
 
-async def answer_question(mcp_client, question: str, strategy, *, ai_client=None) -> dict:
+async def answer_question(mcp_client, question: str, strategy, start: Point, *, ai_client=None) -> dict:
     if not question.strip() or len(question) > 500:
         raise ValueError("La pregunta debe tener entre 1 y 500 caracteres")
     if ai_client is None:
@@ -82,7 +85,10 @@ async def answer_question(mcp_client, question: str, strategy, *, ai_client=None
                     raise RuntimeError("El modelo envió un número de tramo inválido")
             elif arguments:
                 raise RuntimeError("El modelo envió argumentos no permitidos")
-            arguments["strategy"] = strategy.model_dump()
+            if item.name == "weather_at_start":
+                arguments.update({"latitude": start.latitude, "longitude": start.longitude})
+            else:
+                arguments["strategy"] = strategy.model_dump()
             data = await call_tool(mcp_client, item.name, arguments)
             calls.append(item.name)
             messages.append({"type": "function_call_output", "call_id": item.call_id,

@@ -13,6 +13,7 @@
 | backend/mcp_client.py | Abrir el cliente MCP en memoria y validar resultados. |
 | backend/agent.py | Orquestar el modelo y las llamadas a herramientas MCP. |
 | backend/gpx.py | Leer GPX, validar coordenadas, calcular distancia y desnivel, formar tramos. |
+| backend/weather.py | Consultar y validar la respuesta de Open-Meteo. |
 | backend/strategy.py | Estimar tiempos y explicar los tramos con reglas explícitas. |
 | backend/models.py | Contratos de datos y respuesta HTTP. |
 | backend/tests/test_backend.py | Verificación de métricas, errores y flujo HTTP. |
@@ -21,6 +22,8 @@
 
 El backend devuelve 200 con una estrategia heurística calculada por el servidor
 MCP. La pregunta libre usa un modelo externo que elige herramientas MCP.
+La consulta opcional de clima llama mediante MCP a `weather_at_start`, que
+obtiene condiciones actuales estimadas de Open-Meteo para la salida del GPX.
 Sin `AI_GATEWAY_API_KEY`, la estrategia sigue operativa y el endpoint de preguntas
 devuelve 503. La heurística no se presenta como predicción de IA.
 

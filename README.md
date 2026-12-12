@@ -7,9 +7,14 @@ permite explorar la interfaz sin servidor. El modo conectado llama a FastAPI,
 que usa herramientas MCP en memoria y `prepare_route` para calcular una
 estrategia heurística. Puedes hacer una pregunta sobre la ruta: un modelo de
 Vercel AI Gateway elige herramientas MCP y devuelve una respuesta con `toolsUsed`.
+En modo conectado, un botón consulta mediante MCP las condiciones actuales
+estimadas por Open-Meteo en el primer punto del GPX. El agente puede usar la
+misma herramienta cuando le preguntan por el tiempo.
 
 La estrategia calculada no es una predicción de IA. La IA interviene solo en las
 preguntas y no modifica las cifras de distancia, desnivel o ritmo.
+El clima mostrado corresponde a la salida y a la hora indicada, no a toda la
+ruta ni a la fecha de la próxima carrera.
 
 ## Arrancar en Windows PowerShell
 
@@ -45,6 +50,16 @@ El navegador usa rutas relativas `/api/...` en el mismo dominio, así que no
 necesita URL adicional ni CORS. La clave permanece en el backend. Cada petición
 usa MCP en memoria con su propia estrategia; no hay servidor MCP público ni
 proceso persistente. Los previews también usan su propio dominio único.
+
+La herramienta `weather_at_start` consulta la API de
+[Open-Meteo](https://open-meteo.com/en/docs) sin clave. Su API gratuita exige
+atribución y está limitada a uso no comercial según sus
+[condiciones](https://open-meteo.com/en/terms). Un fallo de Open-Meteo no impide
+generar la estrategia.
+
+Si una pregunta devuelve un aviso de créditos gratuitos, entra en **AI Gateway**
+en Vercel y configura el método de pago que solicita tu cuenta. La estrategia
+GPX sigue funcionando sin IA.
 
 ## Verificar
 

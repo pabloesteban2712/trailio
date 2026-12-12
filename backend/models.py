@@ -44,8 +44,19 @@ class StrategyResponse(StrictModel):
 
 class AnswerResponse(StrictModel):
     answer: str = Field(min_length=1)
-    toolsUsed: list[Literal["route_overview", "segment_details", "critical_segments"]] = Field(min_length=1)
+    toolsUsed: list[Literal["route_overview", "segment_details", "critical_segments", "weather_at_start"]] = Field(min_length=1)
     model: str
+
+class WeatherAtStart(StrictModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    timeLocal: str = Field(min_length=10)
+    timezone: str = Field(min_length=1)
+    temperatureC: float
+    windSpeedKmh: float = Field(ge=0)
+    precipitationMm: float = Field(ge=0)
+    intervalMinutes: int = Field(gt=0)
+    source: Literal["Open-Meteo"]
 
 class RouteOverview(StrictModel):
     distanceKm: float

@@ -27,6 +27,9 @@ configurar en esa misma terminal `AI_GATEWAY_API_KEY` y, opcionalmente,
 `POST /api/strategy` calcula cifras y consejos heurísticos mediante MCP.
 `POST /api/ask` usa un modelo que consulta herramientas MCP; devuelve
 `answer`, `toolsUsed` y `model`. Requiere una clave de Vercel AI Gateway.
+`POST /api/weather` recibe el GPX y usa la herramienta MCP `weather_at_start`
+para consultar Open-Meteo. Devuelve condiciones actuales estimadas solo para
+la salida; no requiere clave de AI Gateway ni modifica la estrategia.
 
 ## Pruebas
 
@@ -41,6 +44,7 @@ configurar en esa misma terminal `AI_GATEWAY_API_KEY` y, opcionalmente,
 - mcp_client.py: transporte MCP y resultados estructurados.
 - agent.py: orquestación del modelo y límite de llamadas a herramientas.
 - gpx.py: XML, coordenadas, Haversine, desnivel y división en tramos.
+- weather.py: cliente HTTP y validación de datos meteorológicos de Open-Meteo.
 - strategy.py: estimación y consejos deterministas.
 - models.py: contratos de datos y validación de la respuesta.
 

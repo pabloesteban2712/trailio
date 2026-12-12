@@ -6,6 +6,12 @@ export async function requestAnswer(file, previous, question) {
   return request('/api/ask', file, previous, { question })
 }
 
+export async function requestWeather(file) {
+  const payload = new FormData()
+  payload.append('gpx', file)
+  return readResponse(await fetch('/api/weather', { method: 'POST', body: payload }))
+}
+
 async function request(path, file, previous, extra = {}) {
   const payload = new FormData()
   payload.append('gpx', file)
@@ -13,6 +19,10 @@ async function request(path, file, previous, extra = {}) {
   payload.append('previous_time_minutes', Number(previous.hours) * 60 + Number(previous.minutes))
   for (const [key, value] of Object.entries(extra)) payload.append(key, value)
   const response = await fetch(path, { method: 'POST', body: payload })
+  return readResponse(response)
+}
+
+async function readResponse(response) {
   if (!response.ok) {
     let message = 'No se pudo generar la estrategia.'
     try {

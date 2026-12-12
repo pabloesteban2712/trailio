@@ -7,8 +7,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from .gpx import analyze_route
 from .models import (CriticalSegments, RouteOverview,
-                     SegmentDetails, StrategyResponse)
+                     SegmentDetails, StrategyResponse, WeatherAtStart)
 from .strategy import estimate_route, explain_route
+from .weather import WeatherUnavailable, fetch_current_weather
 
 mcp = MCPServer("Trailio", instructions="Analiza rutas GPX y consulta tramos de una estrategia de trail.")
 
@@ -55,6 +56,15 @@ def critical_segments(strategy: StrategyResponse) -> CriticalSegments:
     steepest = max(strategy.segments, key=lambda segment: segment.elevationChange)
     longest = max(strategy.segments, key=lambda segment: segment.minutes)
     return CriticalSegments(mostAscent=steepest, longestTime=longest)
+
+
+@mcp.tool()
+async def weather_at_start(latitude: float, longitude: float) -> WeatherAtStart:
+    """Consulta Open-Meteo: tiempo actual estimado solo en la salida del GPX."""
+    try:
+        return await fetch_current_weather(latitude, longitude)
+    except (ValueError, WeatherUnavailable) as error:
+        raise ToolError(str(error)) from error
 
 
 if __name__ == "__main__":
