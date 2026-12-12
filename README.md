@@ -78,4 +78,8 @@ npm run build
 La prueba del agente usa un modelo simulado y herramientas MCP reales. Para
 probar la respuesta de IA en vivo se necesita una clave API válida.
 
+El formato del frontend se comprueba con `npm run format:check`. Para revisar
+el formato y los imports Python, instala `requirements-dev.txt` y ejecuta
+`ruff check backend scripts` y `ruff format --check backend scripts`.
+
 El alcance y los contratos están en [SDD](SDD/README.md).

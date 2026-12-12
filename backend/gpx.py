@@ -1,20 +1,22 @@
-"""Lectura GPX y métricas. No depende de FastAPI ni de MCP."""
 import math
 from dataclasses import dataclass
 from xml.etree.ElementTree import ParseError
-from defusedxml.ElementTree import fromstring
+
 from defusedxml.common import DefusedXmlException
+from defusedxml.ElementTree import fromstring
 
 from .models import RouteAnalysis, RouteSection
 
 MAX_GPX_BYTES = 4 * 1024 * 1024
 MAX_POINTS = 50_000
 
+
 @dataclass(frozen=True)
 class Point:
     latitude: float
     longitude: float
     elevation: float | None
+
 
 def _number(value: str | None, label: str) -> float:
     try:
@@ -25,6 +27,7 @@ def _number(value: str | None, label: str) -> float:
         raise ValueError(f"{label} debe ser un número finito")
     return number
 
+
 def read_gpx(contents: bytes) -> list[list[Point]]:
     if not contents:
         raise ValueError("El archivo GPX está vacío")
@@ -33,11 +36,15 @@ def read_gpx(contents: bytes) -> list[list[Point]]:
     try:
         root = fromstring(contents, forbid_dtd=True)
     except (ParseError, DefusedXmlException, ValueError):
-        raise ValueError("El archivo no contiene XML válido o usa DTD/entidades no permitidas") from None
-    if root.tag not in ("gpx", "{http://www.topografix.com/GPX/1/1}gpx",
-                        "{http://www.topografix.com/GPX/1/0}gpx"):
+        raise ValueError(
+            "El archivo no contiene XML válido o usa DTD/entidades no permitidas"
+        ) from None
+    if root.tag not in (
+        "gpx",
+        "{http://www.topografix.com/GPX/1/1}gpx",
+        "{http://www.topografix.com/GPX/1/0}gpx",
+    ):
         raise ValueError("El documento debe tener un elemento raíz gpx compatible")
-    # El mismo namespace de la raíz evita mezclar etiquetas de otros formatos.
     prefix = root.tag[:-3]
     tracks = []
     count = 0
@@ -52,8 +59,11 @@ def read_gpx(contents: bytes) -> list[list[Point]]:
             if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
                 raise ValueError(f"Las coordenadas del punto {count} están fuera de rango")
             elevation_element = element.find(f"{prefix}ele")
-            elevation = None if elevation_element is None else _number(
-                elevation_element.text, f"La altitud del punto {count}")
+            elevation = (
+                None
+                if elevation_element is None
+                else _number(elevation_element.text, f"La altitud del punto {count}")
+            )
             points.append(Point(latitude, longitude, elevation))
         if points:
             tracks.append(points)
@@ -63,12 +73,14 @@ def read_gpx(contents: bytes) -> list[list[Point]]:
         raise ValueError("Debe haber al menos dos puntos en un mismo segmento GPX")
     return tracks
 
+
 def validate_gpx(gpx_contents: bytes) -> None:
     read_gpx(gpx_contents)
 
+
 def route_start(gpx_contents: bytes) -> Point:
-    """Coordenadas del primer punto de track validado, sin consultar servicios externos."""
     return read_gpx(gpx_contents)[0][0]
+
 
 def distance_between_points(first: Point, second: Point) -> float:
     lat1, lat2 = math.radians(first.latitude), math.radians(second.latitude)
@@ -78,6 +90,7 @@ def distance_between_points(first: Point, second: Point) -> float:
     a = max(0.0, min(1.0, a))
     return 2 * 6371.0 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
+
 def analyze_route(contents: bytes) -> RouteAnalysis:
     tracks = read_gpx(contents)
     edge_tracks = []
@@ -86,7 +99,6 @@ def analyze_route(contents: bytes) -> RouteAnalysis:
         edges = []
         for first, second in zip(track, track[1:]):
             distance = distance_between_points(first, second)
-            # Puntos estacionarios no añaden distancia ni ruido vertical.
             if distance <= 1e-12:
                 continue
             known = first.elevation is not None and second.elevation is not None
@@ -97,7 +109,6 @@ def analyze_route(contents: bytes) -> RouteAnalysis:
     total = sum(edge[0] for edges in edge_tracks for edge in edges)
     if total < 0.001:
         raise ValueError("El GPX debe contener al menos un metro de recorrido")
-    # Aproximadamente cinco tramos; los cortes originales siempre se respetan.
     target = max(total / 5, 0.1)
     sections = []
     position = 0.0
@@ -116,22 +127,41 @@ def analyze_route(contents: bytes) -> RouteAnalysis:
                 known = known and edge_known
                 remaining -= piece
                 if position - start >= target - 1e-10:
-                    sections.append(RouteSection(fromKm=start, toKm=position,
-                        ascentM=ascent, descentM=descent, elevationKnown=known))
+                    sections.append(
+                        RouteSection(
+                            fromKm=start,
+                            toKm=position,
+                            ascentM=ascent,
+                            descentM=descent,
+                            elevationKnown=known,
+                        )
+                    )
                     start = position
                     ascent = descent = 0.0
                     known = True
         if position > start:
-            sections.append(RouteSection(fromKm=start, toKm=position,
-                ascentM=ascent, descentM=descent, elevationKnown=known))
-    return RouteAnalysis(distanceKm=position,
+            sections.append(
+                RouteSection(
+                    fromKm=start,
+                    toKm=position,
+                    ascentM=ascent,
+                    descentM=descent,
+                    elevationKnown=known,
+                )
+            )
+    return RouteAnalysis(
+        distanceKm=position,
         ascentM=sum(s.ascentM for s in sections),
         descentM=sum(s.descentM for s in sections),
-        missingElevation=missing, sections=sections)
+        missingElevation=missing,
+        sections=sections,
+    )
+
 
 def calculate_distance_km(gpx_contents: bytes) -> float:
     tracks = read_gpx(gpx_contents)
     return sum(distance_between_points(a, b) for track in tracks for a, b in zip(track, track[1:]))
+
 
 def calculate_elevation(gpx_contents: bytes) -> tuple[float, float]:
     tracks = read_gpx(gpx_contents)

@@ -1,8 +1,7 @@
-"""Agente de preguntas: el modelo elige herramientas MCP; los números no los calcula él."""
 import json
 import os
 
-from openai import AsyncOpenAI, OpenAIError
+from openai import AsyncOpenAI
 
 from .gpx import Point
 from .mcp_client import call_tool
@@ -23,28 +22,39 @@ MODEL_TOOL_PARAMETERS = {
     "route_overview": {"type": "object", "properties": {}, "additionalProperties": False},
     "critical_segments": {"type": "object", "properties": {}, "additionalProperties": False},
     "weather_at_start": {"type": "object", "properties": {}, "additionalProperties": False},
-    "segment_details": {"type": "object", "properties": {
-        "number": {"type": "integer", "minimum": 1}},
-        "required": ["number"], "additionalProperties": False},
+    "segment_details": {
+        "type": "object",
+        "properties": {"number": {"type": "integer", "minimum": 1}},
+        "required": ["number"],
+        "additionalProperties": False,
+    },
 }
 
 
-async def answer_question(mcp_client, question: str, strategy, start: Point, *, ai_client=None) -> dict:
+async def answer_question(
+    mcp_client, question: str, strategy, start: Point, *, ai_client=None
+) -> dict:
     if not question.strip() or len(question) > 500:
         raise ValueError("La pregunta debe tener entre 1 y 500 caracteres")
     if ai_client is None:
         key = os.getenv("AI_GATEWAY_API_KEY")
         if not key:
             raise RuntimeError("Configura AI_GATEWAY_API_KEY para activar el asistente de IA")
-        ai_client = AsyncOpenAI(api_key=key, base_url="https://ai-gateway.vercel.sh/v1",
-                                timeout=30.0, max_retries=1)
+        ai_client = AsyncOpenAI(
+            api_key=key, base_url="https://ai-gateway.vercel.sh/v1", timeout=30.0, max_retries=1
+        )
 
     listed = await mcp_client.list_tools()
     tools = [
-        {"type": "function", "name": tool.name,
-         "description": tool.description or tool.name,
-         "parameters": MODEL_TOOL_PARAMETERS[tool.name], "strict": False}
-        for tool in listed.tools if tool.name in AGENT_TOOLS
+        {
+            "type": "function",
+            "name": tool.name,
+            "description": tool.description or tool.name,
+            "parameters": MODEL_TOOL_PARAMETERS[tool.name],
+            "strict": False,
+        }
+        for tool in listed.tools
+        if tool.name in AGENT_TOOLS
     ]
     if len(tools) != len(AGENT_TOOLS):
         raise RuntimeError("El servidor MCP no expone todas las herramientas del agente")
@@ -91,6 +101,11 @@ async def answer_question(mcp_client, question: str, strategy, start: Point, *, 
                 arguments["strategy"] = strategy.model_dump()
             data = await call_tool(mcp_client, item.name, arguments)
             calls.append(item.name)
-            messages.append({"type": "function_call_output", "call_id": item.call_id,
-                             "output": json.dumps(data, ensure_ascii=False)})
+            messages.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": item.call_id,
+                    "output": json.dumps(data, ensure_ascii=False),
+                }
+            )
     raise RuntimeError("El agente no terminó dentro del límite de turnos")

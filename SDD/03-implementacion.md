@@ -4,7 +4,12 @@
 
 | Módulo | Responsabilidad |
 | --- | --- |
-| frontend/src/App.vue | Formulario, resultados, preguntas y reproductor del vídeo explicativo. |
+| frontend/src/App.vue | Coordina el formulario GPX, la referencia y la petición de estrategia. |
+| frontend/src/components/StrategyResults.vue | Presenta métricas, perfil y tramos de la estrategia. |
+| frontend/src/components/WeatherCard.vue | Consulta y muestra el tiempo actual en la salida. |
+| frontend/src/components/AgentCard.vue | Envía preguntas al agente y muestra su respuesta. |
+| frontend/src/components/ExplainerDialog.vue | Reproduce el vídeo explicativo y gestiona su diálogo. |
+| frontend/src/style.css | Estilos compartidos de la página. |
 | frontend/src/lib/gpx.js | Valida el GPX para la vista previa local y respeta los cortes entre segmentos. |
 | frontend/src/lib/reference.js | Validación de la carrera anterior. |
 | frontend/src/lib/api.js | Petición HTTP y mensajes de error 400/422. |
@@ -40,11 +45,11 @@ reproducción no llama a la API de IA.
 
 Desde la raíz, usar backend/.venv y las instrucciones de backend/README.md.
 Ejecutar python -m unittest discover -s backend/tests -v con ese intérprete.
-En frontend, ejecutar npm test y npm run build.
+En frontend, ejecutar npm test, npm run format:check y npm run build.
+Para Python, ejecutar ruff check backend scripts y ruff format --check backend scripts.
 
-La interfaz descarta respuestas asíncronas anteriores cuando cambia el GPX, la
-referencia. El perfil no dibuja datos ausentes ni conecta tramos
-discontinuos.
+La interfaz descarta respuestas asíncronas anteriores cuando cambia el GPX o
+la referencia. El perfil no dibuja datos ausentes ni conecta tramos discontinuos.
 
 La suite cubre Haversine, desnivel, cortes entre segmentos, namespaces,
 altitudes ausentes, archivos y referencias inválidos, contrato HTTP y GPX de

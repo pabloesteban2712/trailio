@@ -7,13 +7,16 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --test"
+    "test": "node --test",
+    "format": "prettier --write src tests vite.config.js",
+    "format:check": "prettier --check src tests vite.config.js"
   },
   "dependencies": {
     "vue": "^3.5.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.0",
+    "prettier": "^3.10.2",
     "vite": "^6.0.0"
   }
 }

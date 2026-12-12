@@ -23,19 +23,26 @@ async function request(path, file, previous, extra = {}) {
 }
 
 async function readResponse(response) {
-  if (!response.ok) {
-    let message = 'No se pudo generar la estrategia.'
-    try {
-      const { detail } = await response.json()
-      if (typeof detail === 'string') message = detail
-      else if (Array.isArray(detail)) {
-        const fields = detail.map((error) => error.loc?.at(-1)).filter(Boolean)
-        message = fields.length
-          ? `Revisa los campos obligatorios y sus valores: ${[...new Set(fields)].join(', ')}.`
-          : 'Revisa los campos obligatorios y sus valores.'
-      }
-    } catch { /* Response may not be JSON. */ }
-    throw new Error(message)
+  if (response.ok) return response.json()
+
+  const fallback = 'No se pudo completar la solicitud.'
+  let detail
+
+  try {
+    const body = await response.json()
+    detail = body.detail
+  } catch {
+    throw new Error(fallback)
   }
-  return response.json()
+
+  if (typeof detail === 'string') throw new Error(detail)
+  if (!Array.isArray(detail)) throw new Error(fallback)
+
+  const fields = detail.map((error) => error.loc?.at(-1)).filter(Boolean)
+  const names = [...new Set(fields)].join(', ')
+  throw new Error(
+    names
+      ? `Revisa los campos obligatorios y sus valores: ${names}.`
+      : 'Revisa los campos obligatorios y sus valores.',
+  )
 }

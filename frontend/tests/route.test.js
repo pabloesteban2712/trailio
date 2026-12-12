@@ -25,8 +25,10 @@ test('avisa cuando faltan altitudes y valida la carrera anterior', () => {
   ])
   assert.equal(route.missingElevation, true)
   assert.equal(route.ascent, 0)
-  assert.deepEqual(validatePrevious({ distance: '18', hours: '2', minutes: '24' }),
-    { distance: 18, minutes: 144 })
+  assert.deepEqual(validatePrevious({ distance: '18', hours: '2', minutes: '24' }), {
+    distance: 18,
+    minutes: 144,
+  })
   assert.throws(() => validatePrevious({ distance: '', hours: '2', minutes: '24' }))
   assert.throws(() => validatePrevious({ distance: '18', hours: '1.5', minutes: '24' }))
 })
@@ -40,12 +42,15 @@ test('la estrategia se solicita a FastAPI con el GPX y la referencia', async () 
     assert.equal(options.body.get('previous_time_minutes'), '144')
     assert.ok(options.body.get('gpx') instanceof Blob)
     return new Response(JSON.stringify({ estimatedTime: '2 h 30 min' }), {
-      status: 200, headers: { 'Content-Type': 'application/json' },
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
     })
   }
   try {
     const result = await requestStrategy(new Blob(['<gpx/>']), {
-      distance: '18', hours: '2', minutes: '24',
+      distance: '18',
+      hours: '2',
+      minutes: '24',
     })
     assert.equal(result.estimatedTime, '2 h 30 min')
   } finally {
