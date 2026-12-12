@@ -20,6 +20,8 @@ const aiLoading = ref(false)
 const weather = ref(null)
 const weatherError = ref('')
 const weatherLoading = ref(false)
+const explainerDialog = ref(null)
+const explainerVideo = ref(null)
 let routeRevision = 0
 let agentRevision = 0
 let weatherRevision = 0
@@ -60,6 +62,21 @@ const profilePath = computed(() => {
   const range = Math.max(80, Math.max(...elevations) - low)
   return points.map((point, index) => `${index === 0 || point.segment !== points[index - 1].segment ? 'M' : 'L'} ${(point.distance / route.value.distance * 600).toFixed(1)} ${(132 - (point.ele - low) / range * 108).toFixed(1)}`).join(' ')
 })
+
+function openExplainer() {
+  if (!explainerDialog.value?.open) explainerDialog.value?.showModal()
+  explainerVideo.value?.play().catch(() => { /* Controls remain available. */ })
+}
+
+function closeExplainer() {
+  explainerDialog.value?.close()
+}
+
+function resetExplainer() {
+  if (!explainerVideo.value) return
+  explainerVideo.value.pause()
+  explainerVideo.value.currentTime = 0
+}
 
 function showError(message) {
   error.value = message
@@ -170,7 +187,7 @@ onMounted(async () => {
       </a>
       <nav class="top-nav" aria-label="Navegación principal">
         <a href="#planificador">Planificador</a>
-        <a href="#como-funciona">Cómo funciona</a>
+        <button type="button" class="nav-video-button" @click="openExplainer">Cómo funciona</button>
       </nav>
       <a class="repo-link" href="https://github.com/pabloesteban2712/trailio" target="_blank" rel="noopener noreferrer" aria-label="Ver el repositorio de Trailio en GitHub" title="Ver código en GitHub">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.373 0 12c0 5.303 3.438 9.8 8.205 11.385.6.111.82-.261.82-.577v-2.234c-3.338.726-4.043-1.416-4.043-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.108-.775.418-1.304.762-1.604-2.665-.304-5.466-1.333-5.466-5.93 0-1.31.469-2.381 1.236-3.221-.124-.303-.536-1.524.117-3.176 0 0 1.008-.323 3.301 1.23a11.535 11.535 0 0 1 6.01 0c2.291-1.553 3.297-1.23 3.297-1.23.655 1.652.243 2.873.12 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.803 5.624-5.475 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.216.694.825.576C20.565 21.796 24 17.301 24 12c0-6.627-5.373-12-12-12z"/></svg>
@@ -185,6 +202,7 @@ onMounted(async () => {
           <h1>Corre el terreno.<br /><em>Conoce tu ritmo.</em></h1>
           <p>Convierte el recorrido de tu próxima carrera y tu experiencia anterior en un plan de ritmo claro, tramo a tramo.</p>
           <a class="hero-cta" href="#planificador">Crear mi estrategia <span aria-hidden="true">↗</span></a>
+          <button type="button" class="hero-video-link" @click="openExplainer"><span aria-hidden="true">▶</span> Ver cómo funciona</button>
           <div class="hero-foot"><span class="tiny-avatars">↗</span> Un plan para tus piernas, no para el corredor promedio.</div>
         </div>
         <div class="hero-art" aria-hidden="true">
@@ -248,10 +266,32 @@ onMounted(async () => {
       <section id="como-funciona" class="how page-width"><div class="section-kicker">BAJO EL CAPÓ</div><h2>Datos reales. Decisiones claras.</h2><div class="how-grid"><div><span class="how-number">01</span><h3>Tu recorrido</h3><p>El GPX aporta distancia, perfil de elevación y tramos de la ruta.</p></div><div><span class="how-number">02</span><h3>Tu referencia</h3><p>Tu última carrera permite partir de un ritmo que ya conoces.</p></div><div><span class="how-number">03</span><h3>Tu estrategia</h3><p>FastAPI consulta el servidor MCP para calcular el plan. Si haces una pregunta, la IA elige herramientas MCP para responder.</p></div></div><div class="tech-note">Las cifras proceden de reglas heurísticas; la IA explica la ruta y no sustituye un plan de entrenamiento.</div></section>
     </main>
     <footer><div class="page-width footer-content"><span class="brand footer-brand">trailio<span class="brand-dot">.</span></span><span>Planifica con cabeza. Corre con ganas.</span><span>Hecho para explorar ↗</span></div></footer>
+    <dialog ref="explainerDialog" class="explainer-dialog" aria-labelledby="explainer-title" @close="resetExplainer">
+      <div class="explainer-header">
+        <div><span>TRAILIO · EN UN MINUTO</span><h2 id="explainer-title">Cómo funciona Trailio</h2></div>
+        <button type="button" class="explainer-close" aria-label="Cerrar vídeo" @click="closeExplainer">×</button>
+      </div>
+      <video ref="explainerVideo" controls playsinline preload="metadata" poster="/como-funciona-poster.jpg" width="1280" height="720">
+        <source src="/como-funciona.mp4" type="video/mp4" />
+        <track kind="captions" src="/como-funciona.vtt" srclang="es" label="Español" default />
+        Tu navegador no permite reproducir este vídeo.
+      </video>
+      <p>Del GPX y tu carrera anterior a un plan orientativo por tramos, con consultas al asistente y al tiempo actual en la salida.</p>
+    </dialog>
   </div>
 </template>
 
 <style scoped>
 .weather-card{margin-top:24px;padding:24px 30px;background:#fff;border:1px solid #dfe8db;border-radius:8px}.weather-heading{display:flex;align-items:center;justify-content:space-between;gap:15px}.weather-heading h3{font:700 23px Outfit,sans-serif;letter-spacing:-.03em;margin:7px 0}.weather-heading button{border:0;background:#193c2b;color:#fff;border-radius:5px;padding:12px 16px;font-weight:700;font-size:12px}.weather-heading button:disabled{opacity:.55}.weather-card>p{font-size:12px;color:#798b7c;line-height:1.6;margin:8px 0 15px}.weather-result{display:flex;align-items:baseline;gap:17px;flex-wrap:wrap;color:#193c2b}.weather-result strong{font:700 27px Outfit,sans-serif}.weather-result span{font-size:12px}.weather-result small{flex-basis:100%;font-size:10px;color:#667d6c;line-height:1.5}.weather-result a{color:#39734e}@media(max-width:640px){.weather-card{padding:21px}.weather-heading{align-items:flex-start;flex-direction:column}.weather-result{gap:9px}}
 .agent-card{margin-top:28px;padding:27px 30px;background:#fff;border:1px solid #dfe8db;border-radius:8px}.agent-heading{display:flex;align-items:start;justify-content:space-between;gap:15px}.agent-heading h3{font:700 27px Outfit,sans-serif;letter-spacing:-.04em;margin:7px 0}.agent-pill{font-size:10px;font-weight:800;color:#39734e;background:#e8f3e5;padding:9px 12px;border-radius:99px;white-space:nowrap}.agent-card>p{font-size:12px;color:#798b7c;line-height:1.6;margin:8px 0 17px}.agent-form{display:flex;gap:9px}.agent-form input{flex:1;min-width:0;border:1px solid #dce5d8;border-radius:5px;padding:12px 14px;outline:none}.agent-form input:focus{border-color:#80aa74}.agent-form button{border:0;background:#193c2b;color:#fff;border-radius:5px;padding:0 20px;font-weight:700;font-size:12px}.agent-form button:disabled{opacity:.55}.agent-answer{margin-top:18px;border-left:3px solid #88b76f;padding:5px 0 5px 15px}.agent-answer strong{font-size:11px;color:#3d6c48}.agent-answer p{font-size:14px;line-height:1.65;margin:8px 0}.agent-answer small{font-size:10px;color:#839585}@media(max-width:640px){.agent-card{padding:21px}.agent-heading{flex-direction:column}.agent-form{flex-direction:column}.agent-form button{padding:13px}}
+.explainer-dialog{width:min(940px,calc(100vw - 28px));max-height:calc(100vh - 28px);border:0;border-radius:12px;padding:20px;background:#f6f7f1;color:#193c2b;box-shadow:0 24px 80px #071a12aa}
+.explainer-dialog::backdrop{background:#071a12c9}
+.explainer-header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:14px}
+.explainer-header span{font-size:10px;font-weight:800;letter-spacing:.16em;color:#628c57}
+.explainer-header h2{font:700 26px Outfit,sans-serif;letter-spacing:-.04em;margin:4px 0 0}
+.explainer-close{width:34px;height:34px;flex:none;border:1px solid #dce5d8;border-radius:50%;background:#fff;color:#193c2b;font-size:25px;line-height:1}
+.explainer-close:hover,.explainer-close:focus-visible{background:#e8f1df}
+.explainer-dialog video{display:block;width:100%;height:auto;max-height:calc(100vh - 190px);aspect-ratio:16/9;background:#102d20;border-radius:7px;object-fit:contain}
+.explainer-dialog p{font-size:12px;line-height:1.5;color:#687b69;margin:13px 0 0}
+@media(max-width:640px){.explainer-dialog{padding:12px}.explainer-header h2{font-size:21px}.explainer-dialog p{font-size:11px}}
 </style>

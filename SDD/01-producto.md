@@ -7,6 +7,7 @@ Un corredor carga el GPX de su próxima carrera y aporta distancia y tiempo de u
 ## Alcance del MVP
 
 - Una pantalla Vue con formulario GPX y referencia de carrera anterior.
+- Vídeo explicativo breve, con voz en español y subtítulos, accesible desde «Cómo funciona» y desde la portada móvil.
 - Vista de distancia, desnivel, tiempo estimado y consejos por tramos.
 - FastAPI consulta un servidor MCP para calcular la estrategia heurística. La interfaz incluye un GPX sintético de ejemplo.
 - Asistente de preguntas con IA: el modelo elige herramientas MCP para consultar la ruta y muestra qué herramientas usó. Requiere una clave de API externa.
@@ -30,3 +31,4 @@ Cuentas de usuario, mapas interactivos, seguimiento GPS en directo, integracione
 9. Con un modelo configurado, la respuesta a una pregunta incluye las herramientas MCP consultadas.
 10. El usuario puede consultar temperatura, viento y precipitación actuales estimados en la salida del GPX; la interfaz muestra hora, fuente y que el dato no representa toda la ruta.
 11. Si Open-Meteo falla, la estrategia sigue disponible y la consulta de clima muestra un error claro.
+12. El vídeo se abre en un diálogo con controles, subtítulos y cierre por botón o Escape.

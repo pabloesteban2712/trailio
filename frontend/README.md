@@ -20,3 +20,12 @@ servidor MCP y devuelve la estrategia. El panel «Pregunta a tu ruta» utiliza
 tiempo actual en la salida usa `POST /api/weather` y una herramienta MCP externa.
 
 Las estimaciones no son recomendaciones de entrenamiento ni predicciones validadas.
+
+## Vídeo explicativo
+
+«Cómo funciona» abre `public/como-funciona.mp4` con narración en español y
+subtítulos `public/como-funciona.vtt`. También se puede abrir desde la portada
+en móvil. Para regenerarlo desde capturas de la app publicada, instala
+`scripts/requirements-video.txt` y ejecuta `python scripts/build_explainer.py`
+desde la raíz. La generación requiere Chrome o Edge y conexión a internet; la
+reproducción solo necesita los archivos estáticos.

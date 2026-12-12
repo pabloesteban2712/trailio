@@ -14,6 +14,9 @@ La estrategia calculada no es una predicción de IA. La IA interviene solo en la
 preguntas y no modifica las cifras de distancia, desnivel o ritmo.
 El clima mostrado corresponde a la salida y a la hora indicada, no a toda la
 ruta ni a la fecha de la próxima carrera.
+El enlace «Cómo funciona» abre un vídeo narrado en español, con capturas de la
+app y subtítulos. El MP4 se sirve como archivo estático y no genera contenido
+nuevo ni consume la clave de IA durante la reproducción.
 
 ## Arrancar en Windows PowerShell
 

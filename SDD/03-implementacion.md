@@ -4,7 +4,7 @@
 
 | Módulo | Responsabilidad |
 | --- | --- |
-| frontend/src/App.vue | Formulario, resultados y preguntas. |
+| frontend/src/App.vue | Formulario, resultados, preguntas y reproductor del vídeo explicativo. |
 | frontend/src/lib/gpx.js | Valida el GPX para la vista previa local y respeta los cortes entre segmentos. |
 | frontend/src/lib/reference.js | Validación de la carrera anterior. |
 | frontend/src/lib/api.js | Petición HTTP y mensajes de error 400/422. |
@@ -18,6 +18,8 @@
 | backend/models.py | Contratos de datos y respuesta HTTP. |
 | backend/tests/test_backend.py | Verificación de métricas, errores y flujo HTTP. |
 | frontend/tests/route.test.js | Verificación de métricas GPX locales y validación de la referencia. |
+| frontend/public/como-funciona.* | Vídeo narrado, póster y subtítulos estáticos. |
+| scripts/build_explainer.py | Generación del vídeo a partir de capturas, guion y voz. |
 
 ## Estado
 
@@ -31,6 +33,8 @@ devuelve 503. La heurística no se presenta como predicción de IA.
 El despliegue usa un proyecto Vercel con dos Services: Vue en `/` y FastAPI
 en `/api/*` (más `/health`). `vercel.toml` define las rutas. El navegador usa
 URLs relativas y el modelo accede a Vercel AI Gateway solo desde FastAPI.
+El vídeo se entrega como MP4 con subtítulos VTT desde el mismo frontend; la
+reproducción no llama a la API de IA.
 
 ## Verificación
 
